@@ -1,0 +1,1 @@
+"""Adaptador REST de IncidentOps."""

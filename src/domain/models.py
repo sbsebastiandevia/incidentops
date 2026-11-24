@@ -47,7 +47,7 @@ class SLAEvaluation:
 
 @dataclass(frozen=True)
 class TriageResult:
-    """Resultado estructurado producido por el clasificador de triaje con IA."""
+    """Resultado estructurado producido por el motor de triaje."""
 
     incident_id: str
     severity: SeverityLevel
@@ -56,4 +56,3 @@ class TriageResult:
     recommended_team: TeamName = "Backend-Core"
     duplicate_group_key: str = ""
     consistency_ratio: float = 1.0
-

@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from src.models import SeverityLevel, TeamName, TriageResult
+from src.domain.models import SeverityLevel, TeamName, TriageResult
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 SAMPLE_DATA_PATH = PROJECT_ROOT / "data" / "sample_incidents.json"
 
 
@@ -53,7 +53,7 @@ TRIAGE_RULES: Tuple[TriageRule, ...] = (
     ),
     TriageRule(
         (("pago", "cobro", "tarjeta", "pasarela"), ("502", "bad gateway")),
-        "payments-gateway", "Backend-Core", "http-502", "P0",
+        "payments-gateway", "Backend-Core", "http-502-outage", "P0",
         "Caída de la pasarela de pagos: ningún comercio puede cobrar (impacto de negocio total).",
     ),
     TriageRule(
@@ -132,12 +132,12 @@ def classify_incident_report(incident_id: str, raw_text: str) -> TriageResult:
 
 # Resultado esperado por incidente: (severidad, equipo, clave de duplicados).
 EXPECTED: Dict[str, Tuple[str, str, str]] = {
-    "INC-1001": ("P0", "Backend-Core", "payments-gateway:http-502"),
+    "INC-1001": ("P0", "Backend-Core", "payments-gateway:http-502-outage"),
     "INC-1002": ("P2", "Security-IAM", "auth-identity:account-locked"),
     "INC-1003": ("P2", "Backend-Core", "reporting-api:slow-response"),
     "INC-1004": ("P3", "Backend-Core", "frontend-ui:ui-change-request"),
     "INC-1005": ("P1", "Data-DBA", "database-cluster:connection-saturation"),
-    "INC-1006": ("P0", "Backend-Core", "payments-gateway:http-502"),
+    "INC-1006": ("P0", "Backend-Core", "payments-gateway:http-502-outage"),
     "INC-1007": ("P0", "Security-IAM", "security-access-control:data-exposure"),
     "INC-1008": ("P2", "Backend-Core", "reporting-api:slow-response"),
     "INC-1009": ("P2", "Backend-Core", "reporting-api:slow-export"),
@@ -149,7 +149,7 @@ def _run_triage_audit() -> None:
     """Clasifica los 10 incidentes, muestra duplicados y verifica contra lo esperado."""
     incidents: List[Dict[str, str]] = json.loads(SAMPLE_DATA_PATH.read_text(encoding="utf-8"))
 
-    print("=== Motor de Triaje Refactorizado (`src/triage_rules.py`) ===")
+    print("=== Motor de Triaje (`src/domain/triage_rules.py`) ===")
     print(f"{'ID':<9}|{'Sev':<4}|{'Equipo':<13}|{'Componente':<24}|{'Clave de duplicados':<40}|OK")
     print("-" * 100)
     groups: Dict[str, List[str]] = {}

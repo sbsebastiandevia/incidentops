@@ -7,20 +7,21 @@ organizado el proyecto hoy y cómo ejecutarlo. Las reglas de arquitectura y de d
 ## Stack
 
 - Python >= 3.10 (fijado en 3.12 con `.python-version`), gestionado con `uv`.
-- Única dependencia: `tiktoken` (auditoría de tokens de la Semana 1).
-- Persistencia: SQLite de la librería estándar (`sqlite3`), en memoria.
+- FastAPI + Pydantic v2 (REST), Typer (CLI), `pytest` + `httpx` (pruebas).
+- Persistencia: SQLite de la librería estándar (`sqlite3`).
 
-## Estructura
+## Estructura (Arquitectura Hexagonal, ADR-003)
 
 ```
 src/
-  models.py              Entidades: Incident, SLARule, SLAEvaluation, TriageResult
-  triage_rules.py        Motor de triaje por tabla de reglas ordenadas
-  sla_calculator.py      SLA 24/7 (P0-P1) y horario hábil L-V 08:00-18:00 (P2-P3)
-  incident_repository.py Repositorio SQLite (consulta N+1 intencional, sin refactorizar)
-  context_audit.py       Auditoría de tokens (Semana 1, no modificar)
-data/sample_incidents.json  10 incidentes de ejemplo (INC-1001..INC-1010)
-docs/adr/                   ADRs (plantilla en 000-template.md)
+  domain/              Núcleo puro: models.py, triage_rules.py, sla_calculator.py
+  application/         services.py (IncidentService, ValidationError)
+  adapters/inbound/    api/ (schemas.py, app.py con create_app) y cli.py (Typer)
+  incident_repository.py  Repositorio SQLite heredado (N+1 intencional, se extrae en H002)
+  context_audit.py     Auditoría de tokens (Semana 1, no modificar)
+tests/                 Pruebas BDD por especificación (test_spec_XXX_*.py)
+specs/                 Especificaciones por hito
+data/sample_incidents.json
 ```
 
 ## Comandos
@@ -29,17 +30,18 @@ Siempre desde la raíz del repositorio:
 
 ```bash
 uv sync
-uv run python -m src.triage_rules                         # 10 incidentes, debe dar 10/10
-uv run python -m src.sla_calculator                       # 9 casos borde, debe dar 9/9
-uv run python -m src.incident_repository --records 10000  # benchmark del repositorio
+uv run pytest -v                                   # pruebas de aceptación
+uv run python -m src.domain.triage_rules           # 10 incidentes, debe dar 10/10
+uv run python -m src.domain.sla_calculator         # 9 casos borde, debe dar 9/9
+uv run python -m src.adapters.inbound.cli triage --incident-id INC-1001 --raw-text "HTTP 502 Bad Gateway en pasarela de pagos"
+uv run uvicorn src.adapters.inbound.api.app:app --reload   # API en http://127.0.0.1:8000/docs
 ```
-
-Los módulos de verificación terminan con código distinto de 0 si algún caso falla.
 
 ## Reglas de trabajo
 
 - Trabajar primero en modo **Plan** (leer, preguntar, proponer) y pasar a **Build** solo con el
   plan aprobado.
+- REST y CLI llaman siempre a `IncidentService`; ningún adaptador reimplementa reglas.
 - No agregar dependencias sin una especificación que las justifique.
 - No cambiar severidades, reglas de SLA ni claves de duplicados sin actualizar los casos
   esperados (`EXPECTED` en `triage_rules.py`, `_run_demo` en `sla_calculator.py`).
