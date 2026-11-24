@@ -1,10 +1,6 @@
 # Bitácora de Desarrollo Guiado por Especificaciones — Semana 2 (`SDD_LOG.md`)
 
-**Estudiante(s)**: `Sebastián Morales (Grupo 4, ISIA)`
-
-**Fecha**: `2026-11-23`
-
-**Modelos Utilizados en OpenCode (Plan/Razonamiento vs. Build/Implementación)**: `No usé OpenCode como harness. Todo el flujo lo ejecutó Kiro (IDE agéntico) en modo Autopilot con selección automática de modelo ("Auto"), un solo agente para clarify/plan/analyze e implement. OpenCode 1.19.6 quedó instalado y "specify init --here --integration opencode" generó los comandos .opencode/commands/speckit.*.md; Kiro los siguió como guion y ejecutó los scripts reales de Spec Kit (check-prerequisites.ps1, setup-plan.ps1).`
+**Estudiante(s)**: `Sebastián Morales Devia`
 
 ---
 
