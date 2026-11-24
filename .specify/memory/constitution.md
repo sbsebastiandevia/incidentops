@@ -70,8 +70,9 @@ terminado.
 - REST: FastAPI + Pydantic v2. CLI: Typer. Pruebas: `pytest` con `TestClient` y `CliRunner`.
 - Análisis estático: Ruff con `flake8-tidy-imports` (`TID251` banned-api y `TID252`
   ban-relative-imports) y `ruff.toml` jerárquicos por capa para vigilar las fronteras.
-- Las fechas se manejan como hora local del negocio; los adaptadores normalizan antes de llegar al
-  dominio.
+- Las fechas se evalúan en hora local del negocio (Colombia, UTC-5). La normalización de fechas
+  con y sin zona horaria es una regla de dominio y vive en `src/domain/sla_calculator.py`; los
+  adaptadores solo parsean ISO 8601.
 
 ## Flujo de trabajo
 
@@ -93,4 +94,4 @@ terminado.
 - La guía operativa (estructura y comandos) vive en `AGENTS.md`; la versión manual previa está en
   `docs/constitution.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.0.1 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
