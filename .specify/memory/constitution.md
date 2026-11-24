@@ -42,16 +42,23 @@ y a código de salida `1` en CLI.
 
 Razón: soporte usa la terminal y el frontend la API; deben ver lo mismo.
 
-### IV. Persistencia con `sqlite3` estándar y SQL explícito (ADR-001)
+### IV. Persistencia dual SQLite/PostgreSQL sin ORM y SQL explícito (ADR-001, ADR-004)
 
-- La persistencia usa `sqlite3` de la librería estándar, sin ORMs pesados ni otros drivers.
-- Todo SQL MUST ser parametrizado; nunca se concatenan entradas del usuario.
+- Motores permitidos: SQLite con `sqlite3` estándar (desarrollo local y pruebas) y PostgreSQL con
+  `psycopg[binary]` (producción en contenedores). No se permiten ORMs.
+- El motor se elige solo por `DATABASE_URL`: `postgresql://...` → adaptador PostgreSQL;
+  `sqlite:///...` o variable ausente (por defecto `sqlite:///:memory:`) → adaptador SQLite.
+- Ambos adaptadores MUST implementar `IncidentRepositoryPort` completo y devolver los mismos
+  resultados; las fechas se guardan como TEXT ISO 8601 en los dos motores.
+- Todo SQL MUST ser parametrizado (`?` en SQLite, `%s` en psycopg); nunca se concatenan
+  entradas del usuario.
 - Las consultas de listados MUST resolverse en SQL (joins e índices), sin cargar tablas completas
   en memoria ni ejecutar consultas N+1.
-- Cambiar de motor o agregar un driver requiere primero un ADR específico que reemplace esta
-  restricción.
+- `check_health()` MUST ejecutar una consulta real (`SELECT 1`) contra el motor configurado.
+- Otro motor, un ORM o un cambio de topología requieren un ADR nuevo.
 
-Razón: el proyecto debe correr y probarse con `uv sync`, sin servicios externos.
+Razón: producción necesita una base dedicada y persistente, y las pruebas deben seguir corriendo
+con `uv sync` y sin servicios externos.
 
 ### V. Especificación BDD y verificación determinista (NON-NEGOTIABLE)
 
@@ -68,6 +75,9 @@ terminado.
 
 - Python >= 3.10 gestionado con `uv`. Dependencias nuevas solo si una especificación las justifica.
 - REST: FastAPI + Pydantic v2. CLI: Typer. Pruebas: `pytest` con `TestClient` y `CliRunner`.
+- Runtime de producción (ADR-004): Docker Compose con dos servicios, `api` (imagen
+  `python:3.12-slim` con `uv`) y `db` (`postgres:16-alpine` con volumen persistente). Las
+  credenciales llegan por variables de entorno, nunca escritas en el código.
 - Análisis estático: Ruff con `flake8-tidy-imports` (`TID251` banned-api y `TID252`
   ban-relative-imports) y `ruff.toml` jerárquicos por capa para vigilar las fronteras.
 - Las fechas se evalúan en hora local del negocio (Colombia, UTC-5). La normalización de fechas
@@ -94,4 +104,4 @@ terminado.
 - La guía operativa (estructura y comandos) vive en `AGENTS.md`; la versión manual previa está en
   `docs/constitution.md`.
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
