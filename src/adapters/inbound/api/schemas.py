@@ -1,5 +1,8 @@
 """Esquemas de transporte HTTP (Pydantic v2). No contienen reglas de negocio."""
 
+from datetime import datetime
+from typing import List
+
 from pydantic import BaseModel, field_validator
 
 
@@ -23,3 +26,21 @@ class TriageResponse(BaseModel):
     recommended_team: str
     duplicate_group_key: str
     consistency_ratio: float
+
+
+class ActiveIncidentItem(BaseModel):
+    incident_id: str
+    title: str
+    component: str
+    severity: str
+    status: str
+    elapsed_minutes: int
+    is_breached: bool
+    requires_escalation: bool
+
+
+class ActiveIncidentsSummaryResponse(BaseModel):
+    reference_time: datetime
+    total_active: int
+    breached_count: int
+    incidents: List[ActiveIncidentItem]
