@@ -81,6 +81,8 @@ Soporte necesita el mismo resumen desde la terminal.
 - Instante de referencia con formato inválido en la terminal: mensaje de error y código de salida 1.
 - Componente inexistente: se trata como resumen vacío (escenario 3).
 - Un P2/P3 creado fuera del horario hábil acumula 0 minutos hasta la siguiente ventana hábil.
+- Instante de referencia anterior a la creación de algún incidente activo: rechazo 422 / código 1
+  (comportamiento agregado durante el hito 003; registrado aquí al revisar la trazabilidad).
 
 ## Requirements *(mandatory)*
 
