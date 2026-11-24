@@ -1,0 +1,14 @@
+# Dominio puro: solo librería estándar (Constitución, principio II).
+extend = "../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "El dominio no conoce HTTP."
+"starlette".msg = "El dominio no conoce HTTP."
+"pydantic".msg = "Los esquemas de transporte viven en src/adapters/inbound/api/."
+"typer".msg = "El dominio no conoce la CLI."
+"uvicorn".msg = "El dominio no conoce el servidor."
+"sqlite3".msg = "El dominio no accede a la base de datos."
+"psycopg".msg = "El dominio no accede a la base de datos."
+"sqlalchemy".msg = "Sin ORMs (ADR-001)."
+"src.application".msg = "El dominio no depende de la capa de aplicación."
+"src.adapters".msg = "El dominio no depende de los adaptadores."

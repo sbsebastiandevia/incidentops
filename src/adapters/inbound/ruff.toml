@@ -1,0 +1,9 @@
+# Adaptadores primarios: delegan en IncidentService y obtienen el repositorio por la factory.
+extend = "../../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"sqlite3".msg = "Los adaptadores primarios no acceden a la BD; usa IncidentService."
+"psycopg".msg = "Los adaptadores primarios no acceden a la BD; usa IncidentService."
+"sqlalchemy".msg = "Sin ORMs (ADR-001)."
+"src.adapters.outbound.sqlite_repository".msg = "Usa src.adapters.outbound.factory.create_repository."
+"src.adapters.outbound.postgres_repository".msg = "Usa src.adapters.outbound.factory.create_repository."

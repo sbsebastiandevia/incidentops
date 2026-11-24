@@ -1,0 +1,13 @@
+# Aplicación: librería estándar + src.domain (Constitución, principio II).
+extend = "../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "Los casos de uso no conocen HTTP; usa un adaptador inbound."
+"starlette".msg = "Los casos de uso no conocen HTTP; usa un adaptador inbound."
+"pydantic".msg = "Los esquemas de transporte viven en src/adapters/inbound/api/."
+"typer".msg = "Los casos de uso no conocen la CLI."
+"uvicorn".msg = "Los casos de uso no conocen el servidor."
+"sqlite3".msg = "Accede a la BD a través de IncidentRepositoryPort."
+"psycopg".msg = "Accede a la BD a través de IncidentRepositoryPort."
+"sqlalchemy".msg = "Sin ORMs (ADR-001)."
+"src.adapters".msg = "La aplicación no depende de los adaptadores; define un puerto."
