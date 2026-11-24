@@ -65,6 +65,16 @@ def triage(
 
 
 @app.command()
+def health() -> None:
+    """Chequeo de conectividad con la base configurada en DATABASE_URL."""
+    if _service().check_health():
+        _print_json({"status": "ok", "database": "connected"})
+        return
+    _print_json({"status": "error", "database": "unavailable"})
+    raise typer.Exit(code=1)
+
+
+@app.command()
 def summary(
     component: Optional[str] = typer.Option(None, "--component", help="Filtra por componente."),
     reference_time: Optional[str] = typer.Option(

@@ -177,3 +177,10 @@ class IncidentService:
             return evaluate_sla_status(incident, reference_time or datetime.now())
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+
+    def check_health(self) -> bool:
+        """True si la persistencia configurada responde a una consulta real (H004)."""
+        try:
+            return bool(self.repository.check_health())
+        except Exception:  # noqa: BLE001 - un chequeo de salud nunca debe tumbar el proceso
+            return False

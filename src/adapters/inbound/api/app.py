@@ -6,11 +6,13 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 from src.adapters.inbound.api.schemas import (
     ActiveIncidentItem,
     ActiveIncidentsSummaryResponse,
     CreateIncidentRequest,
+    HealthResponse,
     IncidentCreatedResponse,
     SLAEvaluationResponse,
     TriageRequest,
@@ -49,7 +51,19 @@ def _created_response(registration: IncidentRegistration) -> IncidentCreatedResp
 
 def create_app(service: Optional[IncidentService] = None) -> FastAPI:
     service = service or build_service()
-    app = FastAPI(title="IncidentOps API", version="0.3.0")
+    app = FastAPI(title="IncidentOps API", version="0.4.0")
+
+    @app.get(
+        "/health",
+        response_model=HealthResponse,
+        responses={503: {"model": HealthResponse, "description": "Base de datos no disponible"}},
+    )
+    def health() -> JSONResponse:
+        if service.check_health():
+            body, code = HealthResponse(status="ok", database="connected"), 200
+        else:
+            body, code = HealthResponse(status="error", database="unavailable"), 503
+        return JSONResponse(status_code=code, content=body.model_dump())
 
     @app.post("/api/v1/incidents/triage", response_model=TriageResponse)
     def triage(request: TriageRequest) -> TriageResponse:

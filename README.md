@@ -1,62 +1,54 @@
-# IncidentOps — Proyecto Semilla (Semana 1)
+# IncidentOps
 
-**IncidentOps** es un sistema backend en Python gestionado con [`uv`](https://docs.astral.sh/uv/) que administra reportes de incidentes de software, evalúa acuerdos de nivel de servicio (**SLA**) sobre SQLite y ejecuta reglas de **triaje y enrutamiento de tickets**.
+Servicio de gestión de incidentes del curso *Ingeniería de Software Asistida por IA* (ISIA,
+Universidad Nacional de Colombia). Clasifica reportes, detecta duplicados abiertos, calcula SLA
+en horario hábil y expone todo por API REST y por CLI, con Arquitectura Hexagonal y persistencia
+en SQLite (desarrollo) o PostgreSQL (contenedores).
 
-Este repositorio sirve como banco de pruebas práctico para la **Semana 1** de *Ingeniería de Software Asistida por Inteligencia Artificial (ISIA)* bajo un enfoque **100% *AI for Software Engineering***.
+El repositorio parte del proyecto semilla de la Semana 1 y se construyó con Spec-Driven
+Development: cada hito tiene su especificación en `specs/`, las decisiones de arquitectura están
+en `docs/adr/` y las reglas no negociables en `.specify/memory/constitution.md`. La bitácora del
+proceso está en `SDD_LOG.md`.
 
----
+## Hitos
 
-## Requisitos e Instalación con `uv`
+| Hito | Qué entrega | Especificación |
+| :--- | :--- | :--- |
+| H001 | Triaje por `POST /api/v1/incidents/triage` y `cli triage` | `specs/001-triage-endpoint-manual.md` |
+| H002 | Resumen de activos por `GET /api/v1/incidents/summary` y `cli summary` | `specs/002-active-incidents-summary/` |
+| H003 | Registro, duplicados y SLA: `POST /api/v1/incidents`, `GET /api/v1/incidents/{id}/sla`, `cli create`, `cli sla` | `specs/003-incident-lifecycle-sla/` |
+| H004 | PostgreSQL, `GET /health`, `cli health` y Docker Compose | `specs/004-postgres-container-runtime/` |
 
-- **Python 3.10+** y **[`uv`](https://docs.astral.sh/uv/)**.
-- Dependencias declaradas en [`pyproject.toml`](pyproject.toml):
-  - `tiktoken`: Para medir con precisión matemática el consumo de tokens BPE (`o200k_base` / `cl100k_base`) en las distintas estrategias de recolección de contexto.
+## Ejecutar en local (sin Docker)
 
-Para inicializar el entorno virtual e instalar `tiktoken`:
+Requiere [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-cd week-1/starter-project
 uv sync
+uv run ruff check src/
+uv run pytest -v
+uv run uvicorn src.adapters.inbound.api.app:app --reload   # http://127.0.0.1:8000/docs
+uv run python -m src.adapters.inbound.cli --help
 ```
 
----
-
-## Comandos Principales para la Práctica
-
-Ejecuta todos los comandos desde `week-1/starter-project/` usando `uv run`:
-
-### 1. Fase 1 — Auditoría de Tokens con `tiktoken`: Fuerza Bruta vs. `grep` vs. LSP
-Compara cuántos tokens reales consume leer todos los archivos del repositorio (`glob` + `read`), leer los archivos `.py` coincidentes (`grep` + `read`) o extraer únicamente la definición, firmas de tipos y referencias de un símbolo como lo hace un servidor **LSP**:
+## Ejecutar con contenedores
 
 ```bash
-uv run python -m src.context_audit --symbol evaluate_sla_status
-uv run python -m src.context_audit --symbol get_active_incidents_summary
-uv run python -m src.context_audit --symbol classify_incident_report
+docker compose up --build
+curl http://localhost:8000/health      # {"status":"ok","database":"connected"}
 ```
 
-Para comparar el impacto en tokens de distintos formatos de serialización de datos (JSON indentado, JSON compacto, YAML, CSV):
+Las credenciales de `docker-compose.yml` son de desarrollo y se sobreescriben con
+`POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB`.
 
-```bash
-uv run python -m src.context_audit --compare-formats
+## Estructura
+
+```
+src/domain/            reglas de triaje y SLA (Python puro)
+src/application/       IncidentService y puertos
+src/adapters/inbound/  FastAPI y Typer
+src/adapters/outbound/ SQLite, PostgreSQL y factory por DATABASE_URL
+tests/                 pruebas BDD por especificación
 ```
 
-### 2. Fase 2 — Benchmark del Repositorio de Incidentes (10,000 registros)
-Ejecuta el escenario con deuda técnica (escaneo completo en memoria y problema de consultas N+1 sobre 10,000 incidentes en SQLite):
-
-```bash
-uv run python -m src.incident_repository
-```
-
-### 3. Fase 3 — Auditoría del Motor de Triaje (`src/triage_rules.py`)
-Evalúa cómo el motor heurístico actual clasifica los 10 incidentes de [`data/sample_incidents.json`](data/sample_incidents.json) e identifica sus fallos de diseño:
-
-```bash
-uv run python -m src.triage_rules
-```
-
-### 4. Verificación del Cálculo Determinista de SLA (`src/sla_calculator.py`)
-Ejecuta la demostración del cálculo de SLA actual (donde se evidencia el bug de horario hábil en tickets `P2`/`P3`):
-
-```bash
-uv run python -m src.sla_calculator
-```
+Herramientas de la Semana 1 que se conservan: `uv run python -m src.context_audit --help`.

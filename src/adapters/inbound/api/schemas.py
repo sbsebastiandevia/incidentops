@@ -85,3 +85,8 @@ class SLAEvaluationResponse(BaseModel):
     remaining_minutes: int
     is_breached: bool
     requires_escalation: bool
+
+
+class HealthResponse(BaseModel):
+    status: str
+    database: str

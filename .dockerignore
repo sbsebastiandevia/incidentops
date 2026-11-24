@@ -1,0 +1,27 @@
+# Control de versiones y entornos locales
+.git
+.gitignore
+.gitattributes
+.venv
+venv
+.env
+*.db
+
+# Cachés
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+
+# Documentación, especificaciones y herramientas del agente (no se ejecutan en la imagen)
+docs
+specs
+.specify
+.opencode
+tests
+*.md
+!README.md
+
+# Archivos de orquestación
+Dockerfile
+docker-compose.yml
