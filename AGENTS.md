@@ -40,11 +40,15 @@ uv run python -m src.domain.sla_calculator         # 9 casos borde, debe dar 9/9
 uv run python -m src.adapters.outbound.sqlite_repository --records 10000   # benchmark
 uv run python -m src.adapters.inbound.cli triage --incident-id INC-1001 --raw-text "HTTP 502 Bad Gateway en pasarela de pagos"
 uv run python -m src.adapters.inbound.cli summary --component reporting-api --reference-time 2026-11-09T10:00:00
+uv run python -m src.adapters.inbound.cli create --title "Dashboard lento" --raw-text "El dashboard de reportes tarda 5 segundos en cargar" --created-at 2026-11-06T17:00:00
+uv run python -m src.adapters.inbound.cli sla --incident-id INC-XXXXXXXX --reference-time 2026-11-09T09:00:00
 uv run uvicorn src.adapters.inbound.api.app:app --reload   # API en http://127.0.0.1:8000/docs
 ```
 
 La CLI usa `DATABASE_URL`; con el valor por defecto (memoria) cada comando arranca vacío. Para
-conservar datos entre comandos: `DATABASE_URL=sqlite:///./local.db` (archivo ignorado por git).
+conservar datos entre comandos (`create` y luego `sla`): `DATABASE_URL=sqlite:///./local.db`
+(archivo ignorado por git). Las fechas sin zona horaria se interpretan como hora de Colombia
+(UTC-5); las que traen zona se convierten en `src/domain/sla_calculator.py`.
 
 ## Reglas de trabajo
 

@@ -10,11 +10,19 @@ from fastapi import FastAPI, HTTPException, Query
 from src.adapters.inbound.api.schemas import (
     ActiveIncidentItem,
     ActiveIncidentsSummaryResponse,
+    CreateIncidentRequest,
+    IncidentCreatedResponse,
+    SLAEvaluationResponse,
     TriageRequest,
     TriageResponse,
 )
 from src.adapters.outbound.factory import create_repository
-from src.application.services import IncidentService, ValidationError
+from src.application.services import (
+    IncidentNotFoundError,
+    IncidentRegistration,
+    IncidentService,
+    ValidationError,
+)
 
 
 def build_service() -> IncidentService:
@@ -22,9 +30,26 @@ def build_service() -> IncidentService:
     return IncidentService(create_repository(os.environ.get("DATABASE_URL")))
 
 
+def _created_response(registration: IncidentRegistration) -> IncidentCreatedResponse:
+    incident, triage = registration.incident, registration.triage
+    return IncidentCreatedResponse(
+        incident_id=incident.incident_id,
+        title=incident.title,
+        status=incident.status,
+        created_at=incident.created_at,
+        severity=triage.severity,
+        component=triage.component,
+        recommended_team=triage.recommended_team,
+        duplicate_group_key=triage.duplicate_group_key,
+        rationale=triage.rationale,
+        is_duplicate=registration.is_duplicate,
+        duplicate_of=registration.duplicate_of,
+    )
+
+
 def create_app(service: Optional[IncidentService] = None) -> FastAPI:
     service = service or build_service()
-    app = FastAPI(title="IncidentOps API", version="0.2.0")
+    app = FastAPI(title="IncidentOps API", version="0.3.0")
 
     @app.post("/api/v1/incidents/triage", response_model=TriageResponse)
     def triage(request: TriageRequest) -> TriageResponse:
@@ -39,13 +64,42 @@ def create_app(service: Optional[IncidentService] = None) -> FastAPI:
         component: Optional[str] = Query(default=None),
         reference_time: Optional[datetime] = Query(default=None),
     ) -> ActiveIncidentsSummaryResponse:
-        summary = service.get_active_incidents_summary(component, reference_time)
+        try:
+            summary = service.get_active_incidents_summary(component, reference_time)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return ActiveIncidentsSummaryResponse(
             reference_time=summary.reference_time,
             total_active=summary.total_active,
             breached_count=summary.breached_count,
             incidents=[ActiveIncidentItem(**asdict(item)) for item in summary.incidents],
         )
+
+    @app.post("/api/v1/incidents", response_model=IncidentCreatedResponse, status_code=201)
+    def create_incident(request: CreateIncidentRequest) -> IncidentCreatedResponse:
+        try:
+            registration = service.create_incident(
+                title=request.title,
+                raw_text=request.raw_text,
+                incident_id=request.incident_id,
+                created_at=request.created_at,
+                status=request.status,
+            )
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return _created_response(registration)
+
+    @app.get("/api/v1/incidents/{incident_id}/sla", response_model=SLAEvaluationResponse)
+    def incident_sla(
+        incident_id: str, reference_time: Optional[datetime] = Query(default=None)
+    ) -> SLAEvaluationResponse:
+        try:
+            evaluation = service.evaluate_incident_sla(incident_id, reference_time)
+        except IncidentNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return SLAEvaluationResponse(**asdict(evaluation))
 
     return app
 

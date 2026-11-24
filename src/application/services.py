@@ -1,17 +1,44 @@
 """Casos de uso de IncidentOps compartidos por todos los adaptadores primarios."""
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, get_args
 
 from src.application.ports import IncidentRepositoryPort
-from src.domain.models import IncidentStatus, SeverityLevel, TriageResult
-from src.domain.sla_calculator import evaluate_sla_status
+from src.domain.models import (
+    Incident,
+    IncidentStatus,
+    SLAEvaluation,
+    SeverityLevel,
+    TriageResult,
+)
+from src.domain.sla_calculator import evaluate_sla_status, normalize_timestamp
 from src.domain.triage_rules import classify_incident_report
+
+VALID_STATUSES = get_args(IncidentStatus)
 
 
 class ValidationError(ValueError):
     """Entrada inválida para un caso de uso (vacía, solo espacios o fuera de rango)."""
+
+
+class IncidentNotFoundError(LookupError):
+    """El incidente solicitado no existe."""
+
+    def __init__(self, incident_id: str) -> None:
+        super().__init__(f"No existe el incidente '{incident_id}'.")
+        self.incident_id = incident_id
+
+
+@dataclass(frozen=True)
+class IncidentRegistration:
+    """Resultado de registrar un incidente: entidad guardada, clasificación y duplicados."""
+
+    incident: Incident
+    triage: TriageResult
+    is_duplicate: bool
+    duplicate_of: List[str]
 
 
 @dataclass(frozen=True)
@@ -72,7 +99,10 @@ class IncidentService:
 
         views: List[ActiveIncidentView] = []
         for incident in self.repository.list_active_incidents(component):
-            sla = evaluate_sla_status(incident, reference)
+            try:
+                sla = evaluate_sla_status(incident, reference)
+            except ValueError as exc:
+                raise ValidationError(f"{incident.incident_id}: {exc}") from exc
             views.append(
                 ActiveIncidentView(
                     incident_id=incident.incident_id,
@@ -91,3 +121,59 @@ class IncidentService:
             breached_count=sum(1 for v in views if v.is_breached),
             incidents=views,
         )
+
+    def create_incident(
+        self,
+        title: str,
+        raw_text: str,
+        incident_id: Optional[str] = None,
+        created_at: Optional[datetime] = None,
+        status: Optional[str] = None,
+    ) -> IncidentRegistration:
+        """Clasifica, detecta duplicados abiertos y guarda el incidente (H003)."""
+        title = _require_text(title, "title")
+        raw_text = _require_text(raw_text, "raw_text")
+        incident_id = (incident_id or "").strip() or f"INC-{uuid.uuid4().hex[:8].upper()}"
+        status = (status or "OPEN").strip().upper()
+        if status not in VALID_STATUSES:
+            raise ValidationError(
+                f"Estado no válido: '{status}'. Use uno de {', '.join(VALID_STATUSES)}."
+            )
+        created = normalize_timestamp(created_at or datetime.now())
+
+        triage = classify_incident_report(incident_id, raw_text)
+        duplicates = self.repository.find_open_duplicates(
+            triage.duplicate_group_key, exclude_incident_id=incident_id
+        )
+        incident = Incident(
+            incident_id=incident_id,
+            title=title,
+            component=triage.component,
+            severity=triage.severity,
+            status=status,  # type: ignore[arg-type]  (validado contra VALID_STATUSES)
+            created_at=created,
+            resolved_at=created if status == "RESOLVED" else None,
+            recommended_team=triage.recommended_team,
+            duplicate_group_key=triage.duplicate_group_key,
+        )
+        self.repository.save_incident(incident)
+        duplicate_ids = [d.incident_id for d in duplicates]
+        return IncidentRegistration(
+            incident=incident,
+            triage=triage,
+            is_duplicate=bool(duplicate_ids),
+            duplicate_of=duplicate_ids,
+        )
+
+    def evaluate_incident_sla(
+        self, incident_id: str, reference_time: Optional[datetime] = None
+    ) -> SLAEvaluation:
+        """Audita el SLA de un incidente guardado en un instante de referencia (H003)."""
+        incident_id = _require_text(incident_id, "incident_id")
+        incident = self.repository.get_incident(incident_id)
+        if incident is None:
+            raise IncidentNotFoundError(incident_id)
+        try:
+            return evaluate_sla_status(incident, reference_time or datetime.now())
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc

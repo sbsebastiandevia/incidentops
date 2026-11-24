@@ -1,9 +1,15 @@
 """Esquemas de transporte HTTP (Pydantic v2). No contienen reglas de negocio."""
 
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
+
+
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("no puede estar vacío ni contener solo espacios")
+    return value
 
 
 class TriageRequest(BaseModel):
@@ -13,9 +19,7 @@ class TriageRequest(BaseModel):
     @field_validator("incident_id", "raw_text")
     @classmethod
     def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("no puede estar vacío ni contener solo espacios")
-        return value
+        return _not_blank(value)
 
 
 class TriageResponse(BaseModel):
@@ -44,3 +48,40 @@ class ActiveIncidentsSummaryResponse(BaseModel):
     total_active: int
     breached_count: int
     incidents: List[ActiveIncidentItem]
+
+
+class CreateIncidentRequest(BaseModel):
+    title: str
+    raw_text: str
+    incident_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+    status: Optional[str] = None
+
+    @field_validator("title", "raw_text")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        return _not_blank(value)
+
+
+class IncidentCreatedResponse(BaseModel):
+    incident_id: str
+    title: str
+    status: str
+    created_at: datetime
+    severity: str
+    component: str
+    recommended_team: str
+    duplicate_group_key: str
+    rationale: str
+    is_duplicate: bool
+    duplicate_of: List[str]
+
+
+class SLAEvaluationResponse(BaseModel):
+    incident_id: str
+    severity: str
+    elapsed_minutes: int
+    allowed_minutes: int
+    remaining_minutes: int
+    is_breached: bool
+    requires_escalation: bool

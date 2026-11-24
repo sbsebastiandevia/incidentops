@@ -6,7 +6,7 @@
   descuentan tiempo). Ver `docs/adr/002-calculo-sla-horario-habil.md`.
 """
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from typing import Dict
 
 from src.domain.models import Incident, SLAEvaluation, SLARule, SeverityLevel
@@ -14,6 +14,8 @@ from src.domain.models import Incident, SLAEvaluation, SLARule, SeverityLevel
 BUSINESS_DAY_START = time(8, 0)
 BUSINESS_DAY_END = time(18, 0)
 LAST_BUSINESS_WEEKDAY = 4  # datetime.weekday(): lunes=0 ... viernes=4
+# Hora del negocio: Colombia (UTC-5, sin horario de verano).
+BUSINESS_TIMEZONE = timezone(timedelta(hours=-5), "America/Bogota")
 
 SLA_POLICY_TABLE: Dict[SeverityLevel, SLARule] = {
     "P0": SLARule(severity="P0", max_resolution_minutes=60, operates_24x7=True),
@@ -28,6 +30,18 @@ def get_sla_rule_for_severity(severity: SeverityLevel) -> SLARule:
     if severity not in SLA_POLICY_TABLE:
         raise ValueError(f"Severidad no válida: {severity}")
     return SLA_POLICY_TABLE[severity]
+
+
+def normalize_timestamp(value: datetime) -> datetime:
+    """Lleva una fecha a hora local del negocio sin zona horaria.
+
+    Las fechas sin zona (naive) ya se consideran hora del negocio y se devuelven igual.
+    Las fechas con zona (aware) se convierten a UTC-5 y se les quita `tzinfo`, para que
+    nunca se comparen fechas naive con aware (TypeError) ni se cuente mal el horario hábil.
+    """
+    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
+        return value
+    return value.astimezone(BUSINESS_TIMEZONE).replace(tzinfo=None)
 
 
 def business_minutes_between(start: datetime, end: datetime) -> int:
@@ -73,15 +87,16 @@ def evaluate_sla_status(incident: Incident, reference_time: datetime) -> SLAEval
         consumido el umbral preventivo (75 %) o ya haya incumplido el SLA.
     """
     rule = get_sla_rule_for_severity(incident.severity)
-    end_time = incident.resolved_at or reference_time
+    created_at = normalize_timestamp(incident.created_at)
+    end_time = normalize_timestamp(incident.resolved_at or reference_time)
 
-    if end_time < incident.created_at:
+    if end_time < created_at:
         raise ValueError("El tiempo de referencia no puede ser anterior a la creación.")
 
     if rule.operates_24x7:
-        elapsed_minutes = int((end_time - incident.created_at).total_seconds() // 60)
+        elapsed_minutes = int((end_time - created_at).total_seconds() // 60)
     else:
-        elapsed_minutes = business_minutes_between(incident.created_at, end_time)
+        elapsed_minutes = business_minutes_between(created_at, end_time)
 
     remaining_minutes = rule.max_resolution_minutes - elapsed_minutes
     is_breached = elapsed_minutes > rule.max_resolution_minutes

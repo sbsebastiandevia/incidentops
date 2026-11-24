@@ -16,6 +16,9 @@ from src.domain.models import Incident, SeverityLevel
 from src.domain.sla_calculator import SLA_POLICY_TABLE, evaluate_sla_status
 
 ACTIVE_STATUSES = ("OPEN", "IN_PROGRESS")
+OPEN_STATUSES = ("OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED")
+# Columnas agregadas en H003; se crean con ALTER TABLE si la base ya existía.
+_H003_COLUMNS = {"recommended_team": "TEXT", "duplicate_group_key": "TEXT"}
 
 
 class SQLiteIncidentRepository:
@@ -47,13 +50,23 @@ class SQLiteIncidentRepository:
                 severity TEXT NOT NULL,
                 status TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                resolved_at TEXT
+                resolved_at TEXT,
+                recommended_team TEXT,
+                duplicate_group_key TEXT
             )
             """
         )
+        existing = {row["name"] for row in cur.execute("PRAGMA table_info(incidents)")}
+        for column, sql_type in _H003_COLUMNS.items():
+            if column not in existing:
+                cur.execute(f"ALTER TABLE incidents ADD COLUMN {column} {sql_type}")
         cur.execute(
             "CREATE INDEX IF NOT EXISTS idx_incidents_component_status "
             "ON incidents(component, status)"
+        )
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_incidents_dup_key "
+            "ON incidents(duplicate_group_key, status)"
         )
         cur.executemany(
             "INSERT OR REPLACE INTO sla_policies (severity, max_resolution_minutes, operates_24x7) "
@@ -75,14 +88,17 @@ class SQLiteIncidentRepository:
             status=row["status"],
             created_at=datetime.fromisoformat(row["created_at"]),
             resolved_at=datetime.fromisoformat(row["resolved_at"]) if row["resolved_at"] else None,
+            recommended_team=row["recommended_team"],
+            duplicate_group_key=row["duplicate_group_key"],
         )
 
     def save_incident(self, incident: Incident) -> None:
         self.conn.execute(
             """
             INSERT OR REPLACE INTO incidents
-                (incident_id, title, component, severity, status, created_at, resolved_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (incident_id, title, component, severity, status, created_at, resolved_at,
+                 recommended_team, duplicate_group_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 incident.incident_id,
@@ -92,6 +108,8 @@ class SQLiteIncidentRepository:
                 incident.status,
                 incident.created_at.isoformat(),
                 incident.resolved_at.isoformat() if incident.resolved_at else None,
+                incident.recommended_team,
+                incident.duplicate_group_key,
             ),
         )
         self.conn.commit()
@@ -105,8 +123,13 @@ class SQLiteIncidentRepository:
     def find_open_duplicates(
         self, duplicate_group_key: str, exclude_incident_id: str
     ) -> List[Incident]:
-        # La tabla aún no guarda la clave de duplicados: llega con el hito H003.
-        raise NotImplementedError("find_open_duplicates se implementa en H003")
+        rows = self.conn.execute(
+            "SELECT * FROM incidents "
+            "WHERE duplicate_group_key = ? AND status IN (?, ?, ?) AND incident_id <> ? "
+            "ORDER BY created_at, incident_id",
+            (duplicate_group_key, *OPEN_STATUSES, exclude_incident_id),
+        ).fetchall()
+        return [self._to_incident(row) for row in rows]
 
     def list_active_incidents(self, component: Optional[str] = None) -> List[Incident]:
         sql = (

@@ -11,32 +11,32 @@ description: "Tareas del hito 003 - ciclo de vida, duplicados y SLA"
 
 ## Phase 1: Foundational
 
-- [ ] T001 Agregar `recommended_team` y `duplicate_group_key` (Optional, None) a `Incident` en `src/domain/models.py`
-- [ ] T002 Agregar `normalize_timestamp` y aplicarla en `evaluate_sla_status` en `src/domain/sla_calculator.py`
-- [ ] T003 Agregar columnas, `idx_incidents_dup_key` y migración idempotente en `src/adapters/outbound/sqlite_repository.py`; guardar/leer los campos nuevos e implementar `find_open_duplicates`
+- [x] T001 Agregar `recommended_team` y `duplicate_group_key` (Optional, None) a `Incident` en `src/domain/models.py`
+- [x] T002 Agregar `normalize_timestamp` y aplicarla en `evaluate_sla_status` en `src/domain/sla_calculator.py`
+- [x] T003 Agregar columnas, `idx_incidents_dup_key` y migración idempotente en `src/adapters/outbound/sqlite_repository.py`; guardar/leer los campos nuevos e implementar `find_open_duplicates`
 
 ## Phase 2: User Story 1 — Registrar y detectar duplicados (P1)
 
-- [ ] T004 [US1] `create_incident` e `IncidentRegistration` en `src/application/services.py`
-- [ ] T005 [P] [US1] `CreateIncidentRequest` e `IncidentCreatedResponse` en `src/adapters/inbound/api/schemas.py`
-- [ ] T006 [US1] `POST /api/v1/incidents` (201) en `src/adapters/inbound/api/app.py`
-- [ ] T007 [US1] Escenarios 1 y 2 en `tests/test_spec_003_lifecycle_sla.py`, más rechazo 422 de título vacío y de estado inválido (edge case agregado tras `/speckit.analyze`)
+- [x] T004 [US1] `create_incident` e `IncidentRegistration` en `src/application/services.py`
+- [x] T005 [P] [US1] `CreateIncidentRequest` e `IncidentCreatedResponse` en `src/adapters/inbound/api/schemas.py`
+- [x] T006 [US1] `POST /api/v1/incidents` (201) en `src/adapters/inbound/api/app.py`
+- [x] T007 [US1] Escenarios 1 y 2 en `tests/test_spec_003_lifecycle_sla.py`, más rechazo 422 de título vacío y de estado inválido (edge case agregado tras `/speckit.analyze`)
 
 ## Phase 3: User Story 2 — Auditar SLA (P1)
 
-- [ ] T008 [US2] `evaluate_incident_sla` e `IncidentNotFoundError` en `src/application/services.py`
-- [ ] T009 [P] [US2] `SLAEvaluationResponse` y `GET /api/v1/incidents/{incident_id}/sla` (404/422)
-- [ ] T010 [US2] Escenarios 3 y 4, más un caso de fechas con zona horaria
+- [x] T008 [US2] `evaluate_incident_sla` e `IncidentNotFoundError` en `src/application/services.py`
+- [x] T009 [P] [US2] `SLAEvaluationResponse` y `GET /api/v1/incidents/{incident_id}/sla` (404/422)
+- [x] T010 [US2] Escenarios 3 y 4, más un caso de fechas con zona horaria
 
 ## Phase 4: User Story 3 — Terminal (P2)
 
-- [ ] T011 [US3] Subcomandos `create` y `sla` en `src/adapters/inbound/cli.py`
-- [ ] T012 [US3] Escenario 5 (paridad y códigos de salida)
+- [x] T011 [US3] Subcomandos `create` y `sla` en `src/adapters/inbound/cli.py`
+- [x] T012 [US3] Escenario 5 (paridad y códigos de salida)
 
 ## Phase 5: Polish
 
-- [ ] T013 Actualizar `AGENTS.md` con los comandos `create` y `sla`
-- [ ] T014 Verificar `uv run ruff check src/` y `uv run pytest -v`
+- [x] T013 Actualizar `AGENTS.md` con los comandos `create` y `sla`
+- [x] T014 Verificar `uv run ruff check src/` y `uv run pytest -v`
 
 ## Dependencies
 
