@@ -1,6 +1,6 @@
 # Bitácora de Desarrollo Guiado por Especificaciones — Semana 2 (`SDD_LOG.md`)
 
-**Estudiante(s)**: `Sebastián Morales Devia`
+Nombre  `Sebastián Morales Devia`
 
 ---
 
