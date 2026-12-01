@@ -6,17 +6,16 @@
 
 **Modelo Gemini Utilizado (`GEMINI_MODEL` / `GEMINI_EMBEDDING_MODEL`)**: `gemini-3.5-flash-lite / gemini-embedding-001 (768 dimensiones)`
 
-> **Cómo se hizo la prueba en vivo (leer antes de la tabla).** Los 6 casos se ejecutaron contra el
-> servidor MCP real `incidentops` (`uv run --no-sync python -m src.adapters.inbound.mcp_server`,
-> el mismo comando de `opencode.json`) por transporte **stdio**, usando el cliente oficial del SDK
-> `mcp` 2.3 (`stdio_client` + `ClientSession`) en un proceso separado de la sesión de desarrollo,
-> con Gemini real. **No** se ejecutaron desde una conversación de OpenCode, por falta de tiempo,
-> así que no hay captura de `/mcp`. Tampoco hubo PostgreSQL con pgvector (Docker no arranca en este
-> equipo porque la virtualización está desactivada en la BIOS), así que la base fue SQLite y la
-> memoria semántica quedó desactivada: `similar_incident_ids` sale vacío en todos los casos y el
-> Caso 5 no pudo demostrar la recuperación de incidentes históricos en vivo. Esa parte está cubierta
-> solo por las pruebas offline (`test_bdd_agente_consulta_incidentes_similares_abiertos_y_resueltos`).
-> El desarrollo lo hizo Kiro (agente de IA del IDE) siguiendo los comandos de Spec Kit.
+Nota sobre la prueba: corrí los 6 casos contra el servidor MCP `incidentops` real (el mismo
+comando de `opencode.json`) por stdio, con el cliente del SDK `mcp` 2.3 en un proceso aparte y con
+Gemini real. No alcancé a hacerlo desde una conversación de OpenCode, así que no hay captura de
+`/mcp`. Tampoco tuve PostgreSQL con pgvector (Docker no arranca en mi equipo porque la
+virtualización está apagada en la BIOS), entonces usé SQLite y la memoria semántica quedó
+apagada: `similar_incident_ids` sale vacío y el Caso 5 no demuestra la recuperación de
+incidentes en vivo; eso solo lo cubren las pruebas offline.
+
+Implementé con Kiro como agente de IA. Yo definí el alcance, decidí qué entregar sin Docker ni
+pgvector, revisé los resultados y validé con ruff, pytest y Gemini real.
 
 ---
 
@@ -25,10 +24,10 @@
 | Caso | Descripción Resumida | Clasificación Esperada | Salida `triage_rules.py` (Heurística) | Salida `LangGraphTriageAgent` (vía MCP) | `strategy` & `similar_incident_ids` |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | 502 gateway de pagos | P0, `payments-gateway`, Backend-Core | P0, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage` | P0, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage` (`create_incident`, sin duplicados) | `langgraph_agent`, `[]` |
-| **2** | Checkout caído sin `"502"` | P0, `payments-gateway`, Backend-Core | **P3**, `reporting-api`, Backend-Core, `reporting-api:unclassified` | **P0**, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage`; `is_duplicate=true`, `duplicate_of=["INC-T301"]` | `langgraph_agent`, `[]` |
+| **2** | Checkout caído sin `"502"` | P0, `payments-gateway`, Backend-Core | P3, `reporting-api`, Backend-Core, `reporting-api:unclassified` | P0, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage`; `is_duplicate=true`, `duplicate_of=["INC-T301"]` | `langgraph_agent`, `[]` |
 | **3** | Cuenta personal bloqueada `"hoy"` | P2, Security-IAM | P2, `auth-identity`, Security-IAM (el falso P0 por "hoy" ya se había corregido en la Semana 1) | P2, `auth-identity`, Security-IAM, `auth-identity:account-locked` | `langgraph_agent`, `[]` |
-| **4** | Fuga entre empresas (`tenant_id`) | P0/P1, Security-IAM o Backend-Core | **P3**, `reporting-api`, Backend-Core, `reporting-api:unclassified` | **P0**, `security-access-control`, Security-IAM, `security-access-control:data-exposure` | `langgraph_agent`, `[]` |
-| **5** | Cobro en carrito (similitud histórica) | P0, `payments-gateway`, IDs de los Casos 1/2 como similares | **P3**, `reporting-api`, Backend-Core, `reporting-api:unclassified` | **P0**, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage` | `langgraph_agent`, `[]` (sin pgvector no hay memoria semántica; no se verificó en vivo) |
+| **4** | Fuga entre empresas (`tenant_id`) | P0/P1, Security-IAM o Backend-Core | P3, `reporting-api`, Backend-Core, `reporting-api:unclassified` | P0, `security-access-control`, Security-IAM, `security-access-control:data-exposure` | `langgraph_agent`, `[]` |
+| **5** | Cobro en carrito (similitud histórica) | P0, `payments-gateway`, IDs de los Casos 1/2 como similares | P3, `reporting-api`, Backend-Core, `reporting-api:unclassified` | P0, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage` | `langgraph_agent`, `[]` (sin pgvector no hay memoria semántica; no se verificó en vivo) |
 | **6** | Ejecución sin `GEMINI_API_KEY` (*Fallback*) | Respuesta válida, `heuristic_fallback` | P3, `reporting-api`, Backend-Core, `reporting-api:unclassified` | El servidor no falló: P3, `reporting-api:unclassified` (son las reglas) | `heuristic_fallback`, `[]` |
 
 Lectura: de los 5 casos con Gemini, las reglas aciertan 2 (Casos 1 y 3) y el agente acierta los 5.
