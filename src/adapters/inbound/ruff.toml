@@ -1,9 +1,18 @@
-# Adaptadores primarios: delegan en IncidentService y obtienen el repositorio por la factory.
+# Adaptadores primarios (REST, CLI, MCP): delegan en IncidentService y obtienen
+# repositorios, almacenes y agentes solo a través de src.adapters.outbound.factory.
 extend = "../../../pyproject.toml"
 
 [lint.flake8-tidy-imports.banned-api]
 "sqlite3".msg = "Los adaptadores primarios no acceden a la BD; usa IncidentService."
 "psycopg".msg = "Los adaptadores primarios no acceden a la BD; usa IncidentService."
+"pgvector".msg = "Los adaptadores primarios no acceden a la base vectorial; usa IncidentService."
 "sqlalchemy".msg = "Sin ORMs (ADR-001)."
-"src.adapters.outbound.sqlite_repository".msg = "Usa src.adapters.outbound.factory.create_repository."
-"src.adapters.outbound.postgres_repository".msg = "Usa src.adapters.outbound.factory.create_repository."
+"langgraph".msg = "Los agentes se componen en src/adapters/outbound/factory.py."
+"langchain".msg = "Los SDKs de LLM viven en src/adapters/outbound/."
+"langchain_core".msg = "Los SDKs de LLM viven en src/adapters/outbound/."
+"langchain_google_genai".msg = "Los SDKs de LLM viven en src/adapters/outbound/."
+"src.adapters.outbound.sqlite_repository".msg = "Usa src.adapters.outbound.factory."
+"src.adapters.outbound.postgres_repository".msg = "Usa src.adapters.outbound.factory."
+"src.adapters.outbound.pgvector_semantic_store".msg = "Usa src.adapters.outbound.factory."
+"src.adapters.outbound.langgraph_duplicate_detector".msg = "Usa src.adapters.outbound.factory."
+"src.adapters.outbound.langgraph_triage_agent".msg = "Usa src.adapters.outbound.factory."
