@@ -34,6 +34,7 @@ description: "Tareas del hito 005 - triaje agéntico con respaldo determinista"
 
 - [ ] T013 Actualizar `AGENTS.md`
 - [ ] T014 Verificar `uv run ruff check src/` y `uv run pytest -v`
+- [ ] T015 Medir SC-002 en vivo (Casos 2 y 4 por MCP con Gemini real) y registrarlo en `TRIAGE_AGENT_LOG.md` (agregada tras `/speckit.analyze`: SC-002 no tenía tarea)
 
 ## Dependencies
 

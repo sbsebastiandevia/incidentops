@@ -91,6 +91,7 @@ tests/test_spec_005_triage_agent.py    # NUEVO
 - **Respaldo**: `RuleBasedTriageClassifier(strategy="heuristic_fallback")` conserva los `similar_incident_ids` que sí se recuperaron. `classify()` envuelve todo el grafo en `try/except`, así que nunca propaga un error del proveedor.
 - **Factory**: con `GEMINI_API_KEY`, `LangGraphTriageAgent` (con índice semántico si `DATABASE_URL` es PostgreSQL; sin él, `similar_incident_ids` queda vacío); sin clave, `RuleBasedTriageClassifier()`.
 - **Compatibilidad**: `IncidentService(repository)` sin clasificador sigue usando `classify_incident_report` (`strategy="heuristic"`), y así las pruebas 001–004 no cambian.
+- **Riesgo aceptado (analyze F1)**: al registrar, el detector heurístico de respaldo compara la clave que produjo el clasificador. El prompt pide reutilizar las claves del catálogo para que los dos motores coincidan; si el modelo inventa una clave nueva, ese respaldo encuentra menos duplicados.
 
 ## Complexity Tracking
 

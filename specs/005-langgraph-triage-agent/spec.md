@@ -48,7 +48,7 @@ componente, equipo y clave de correlación que ya usó el equipo.
 
 **Acceptance Scenarios**:
 
-1. **Given** dos incidentes de caída de cobros registrados (INC-5001 abierto e INC-5002 resuelto), **When** se solicita el triaje de "Sigue fallando el cobro en carrito para clientes retail, mismo síntoma en checkout", **Then** `similar_incident_ids` contiene INC-5001 e INC-5002 (como máximo 3 IDs), la clasificación usa el componente `payments-gateway` y la clave `payments-gateway:http-502-outage` del historial, y `strategy="langgraph_agent"`.
+1. **Given** dos incidentes de caída de cobros registrados (INC-5001 abierto e INC-5002 resuelto), **When** se solicita el triaje de "Sigue fallando el cobro en carrito para clientes retail, mismo síntoma en checkout", **Then** `similar_incident_ids` contiene INC-5001 e INC-5002 (como máximo 3 IDs), la clasificación usa el mismo componente que esos incidentes (`payments-gateway`) y la clave conocida del catálogo para ese síntoma (`payments-gateway:http-502-outage`), y `strategy="langgraph_agent"`.
 
 ---
 
