@@ -5,10 +5,13 @@
 ### I. Núcleo de dominio determinista y único
 
 Las reglas de negocio viven solo en `src/domain/` (`models.py`, `triage_rules.py`,
-`sla_calculator.py`) y ningún adaptador las reimplementa.
+`sla_calculator.py`) y ningún adaptador las reimplementa. El dominio MUST permanecer 100 % puro
+y determinista: sin SDKs de LLM, LangGraph, MCP, drivers de BD ni red.
 
-- El triaje usa una tabla de reglas ordenadas: el mismo texto MUST producir siempre la misma
-  severidad, componente, equipo y clave de duplicados `<componente>:<síntoma>`.
+- `classify_incident_report` es la clasificación determinista de referencia (ADR-005): el mismo
+  texto MUST producir siempre la misma severidad, componente, equipo y clave de duplicados
+  `<componente>:<síntoma>`. Es la línea base y el respaldo garantizado de cualquier otro
+  clasificador.
 - La severidad depende del impacto, no de palabras de urgencia del reportante ("hoy", "urgente").
 - SLA: P0 = 60 min y P1 = 240 min en reloj 24/7; P2 = 480 min y P3 = 1440 min en horario hábil
   L-V 08:00-18:00 (ADR-002).
@@ -26,9 +29,11 @@ el mismo incidente.
   proyecto. Solo librería estándar.
 - `src/application/` contiene `ports.py` (puertos secundarios como `typing.Protocol`) y
   `services.py` (`IncidentService`). Solo depende de la librería estándar y de `src.domain`.
-- `src/adapters/inbound/` (FastAPI y Typer, y en el futuro adaptadores como MCP) MUST delegar en
-  `IncidentService` y MUST NOT importar drivers ni repositorios concretos; obtiene el repositorio
-  a través de `src.adapters.outbound.factory`.
+- `src/adapters/inbound/` (FastAPI, Typer y el servidor MCP `mcp_server.py`) MUST delegar en
+  `IncidentService` y MUST NOT importar drivers, SDKs de IA ni adaptadores concretos; obtiene el
+  servicio armado con `src.adapters.outbound.factory.create_incident_service()`.
+- El servidor MCP usa transporte stdio: MUST NOT escribir en stdout; los diagnósticos van a
+  `sys.stderr`.
 - `src/adapters/outbound/` implementa los puertos y es intercambiable; el motor se elige con
   `DATABASE_URL`.
 
@@ -36,16 +41,19 @@ Razón: permite agregar interfaces y motores sin tocar las reglas de negocio.
 
 ### III. Paridad entre adaptadores primarios
 
-Toda capacidad expuesta por REST MUST estar disponible por CLI invocando el mismo método de
-`IncidentService`, con el mismo resultado. Los errores de validación se traducen a `422` en HTTP
-y a código de salida `1` en CLI.
+Toda capacidad expuesta por REST MUST estar disponible por CLI y por MCP invocando el mismo
+método de `IncidentService`, con el mismo resultado. Los errores de validación se traducen a
+`422` en HTTP, a código de salida `1` en CLI y a un error controlado (`ToolError` con `[422]`)
+en MCP.
 
-Razón: soporte usa la terminal y el frontend la API; deben ver lo mismo.
+Razón: soporte usa la terminal, el frontend la API y los asistentes de IA el servidor MCP; deben
+ver lo mismo.
 
 ### IV. Persistencia dual SQLite/PostgreSQL sin ORM y SQL explícito (ADR-001, ADR-004)
 
 - Motores permitidos: SQLite con `sqlite3` estándar (desarrollo local y pruebas) y PostgreSQL con
-  `psycopg[binary]` (producción en contenedores). No se permiten ORMs.
+  `psycopg[binary]` (producción en contenedores, con la extensión pgvector para el índice
+  semántico). No se permiten ORMs.
 - El motor se elige solo por `DATABASE_URL`: `postgresql://...` → adaptador PostgreSQL;
   `sqlite:///...` o variable ausente (por defecto `sqlite:///:memory:`) → adaptador SQLite.
 - Ambos adaptadores MUST implementar `IncidentRepositoryPort` completo y devolver los mismos
@@ -71,22 +79,46 @@ con `uv sync` y sin servicios externos.
 Razón: la salida de herramientas deterministas, no la opinión del agente, decide si algo está
 terminado.
 
+### VI. IA detrás de puertos con respaldo determinista (ADR-005)
+
+- Todo clasificador o detector basado en IA (LLM, embeddings, grafos de LangGraph) MUST residir
+  en `src/adapters/outbound/` e implementar un puerto de `src/application/ports.py`
+  (`TriageClassifierPort`, `DuplicateDetectorPort`, `IncidentSemanticSearchPort`).
+- Cada uno MUST tener un respaldo determinista automático (`RuleBasedTriageClassifier`,
+  `HeuristicDuplicateDetector`) ante falta de `GEMINI_API_KEY`, error, timeout, cuota agotada o
+  salida fuera de los literales válidos (`SeverityLevel`, `TeamName`). El servicio nunca deja de
+  responder por causa del proveedor de IA.
+- Las respuestas MUST indicar qué estrategia produjo el resultado (`strategy`,
+  `duplicate_strategy`) en REST, CLI y MCP.
+- Las pruebas automatizadas de componentes con IA MUST ser 100 % offline, con dobles de prueba
+  (LLM falso determinista e índice semántico en memoria). Las pruebas contra Gemini o pgvector
+  reales son opcionales y se activan por variable de entorno.
+- Las credenciales de IA llegan solo por entorno (`.env` ignorado por git, `{env:...}` en
+  `opencode.json`).
+
+Razón: la IA mejora la comprensión de reportes parafraseados, pero un proveedor gratuito puede
+fallar; el triaje es una función crítica que debe seguir disponible.
+
 ## Restricciones técnicas
 
 - Python >= 3.10 gestionado con `uv`. Dependencias nuevas solo si una especificación las justifica.
-- REST: FastAPI + Pydantic v2. CLI: Typer. Pruebas: `pytest` con `TestClient` y `CliRunner`.
+- REST: FastAPI + Pydantic v2. CLI: Typer. MCP: SDK oficial `mcp` v2 (`MCPServer`, stdio).
+  Agentes: LangGraph + `langchain-google-genai` (Gemini). Pruebas: `pytest` con `TestClient` y
+  `CliRunner`.
 - Runtime de producción (ADR-004): Docker Compose con dos servicios, `api` (imagen
-  `python:3.12-slim` con `uv`) y `db` (`postgres:16-alpine` con volumen persistente). Las
+  `python:3.12-slim` con `uv`) y `db` (`pgvector/pgvector:pg16` con volumen persistente). Las
   credenciales llegan por variables de entorno, nunca escritas en el código.
 - Análisis estático: Ruff con `flake8-tidy-imports` (`TID251` banned-api y `TID252`
-  ban-relative-imports) y `ruff.toml` jerárquicos por capa para vigilar las fronteras.
+  ban-relative-imports) y `ruff.toml` jerárquicos por capa que bloquean `mcp`, `langgraph`,
+  `langchain_*` y `pgvector` fuera de los adaptadores que los usan.
 - Las fechas se evalúan en hora local del negocio (Colombia, UTC-5). La normalización de fechas
   con y sin zona horaria es una regla de dominio y vive en `src/domain/sla_calculator.py`; los
   adaptadores solo parsean ISO 8601.
 
 ## Flujo de trabajo
 
-1. Decisión estructural → ADR en `docs/adr/` (plantilla MADR `000-template.md`).
+1. Decisión estructural → ADR en `docs/adr/` (plantilla MADR `000-template.md`, skill
+   `adr-writer`).
 2. ADR aceptado → actualización de esta Constitución.
 3. Hito → `/speckit.specify` → `/speckit.clarify` → `/speckit.plan` → `/speckit.tasks` →
    `/speckit.analyze` → `/speckit.implement`.
@@ -104,4 +136,4 @@ terminado.
 - La guía operativa (estructura y comandos) vive en `AGENTS.md`; la versión manual previa está en
   `docs/constitution.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 2.0.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-01
