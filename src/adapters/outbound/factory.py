@@ -46,9 +46,10 @@ def create_incident_service(
 ) -> IncidentService:
     """Arma IncidentService para los adaptadores primarios (REST, CLI y MCP).
 
-    - PostgreSQL + GEMINI_API_KEY: PgVectorIncidentSemanticStore + LangGraphDuplicateDetector
-      (con HeuristicDuplicateDetector como fallback).
-    - SQLite o sin GEMINI_API_KEY: HeuristicDuplicateDetector y sin índice semántico.
+    - Sin GEMINI_API_KEY: RuleBasedTriageClassifier + HeuristicDuplicateDetector, sin índice.
+    - Con GEMINI_API_KEY: LangGraphTriageAgent para el triaje (H005). Si además DATABASE_URL es
+      PostgreSQL: PgVectorIncidentSemanticStore como contexto del agente e índice de
+      duplicados, y LangGraphDuplicateDetector (con HeuristicDuplicateDetector de respaldo).
     """
     from src.adapters.outbound.langgraph_duplicate_detector import (
         HeuristicDuplicateDetector,
@@ -56,26 +57,52 @@ def create_incident_service(
         build_gemini_verifier,
     )
 
+    from src.adapters.outbound.langgraph_triage_agent import (
+        LangGraphTriageAgent,
+        RuleBasedTriageClassifier,
+        build_gemini_triage_model,
+    )
+
     env = os.environ if env is None else env
     url = database_url if database_url is not None else env.get("DATABASE_URL")
     repository = create_repository(url)
     api_key = (env.get("GEMINI_API_KEY") or "").strip()
 
-    if not (is_postgres_url(url) and api_key):
-        return IncidentService(repository, duplicate_detector=HeuristicDuplicateDetector(repository))
-
-    from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
+    if not api_key:
+        # Sin IA: reglas deterministas para triaje y clave exacta para duplicados (ADR-005).
+        return IncidentService(
+            repository,
+            duplicate_detector=HeuristicDuplicateDetector(repository),
+            triage_classifier=RuleBasedTriageClassifier("heuristic_fallback"),
+        )
 
     chat_model = (env.get("GEMINI_MODEL") or "").strip() or DEFAULT_GEMINI_MODEL
-    embedding_model = (
-        (env.get("GEMINI_EMBEDDING_MODEL") or "").strip() or DEFAULT_GEMINI_EMBEDDING_MODEL
+    semantic_store = None
+    if is_postgres_url(url):
+        from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
+
+        embedding_model = (
+            (env.get("GEMINI_EMBEDDING_MODEL") or "").strip() or DEFAULT_GEMINI_EMBEDDING_MODEL
+        )
+        semantic_store = PgVectorIncidentSemanticStore(
+            url.strip(), api_key=api_key, model=embedding_model
+        )
+
+    triage_agent = LangGraphTriageAgent(
+        build_gemini_triage_model(api_key, chat_model), semantic_store=semantic_store
     )
-    semantic_store = PgVectorIncidentSemanticStore(
-        url.strip(), api_key=api_key, model=embedding_model
+    if semantic_store is None:
+        # Sin pgvector no hay candidatos semánticos: duplicados por clave exacta.
+        detector = HeuristicDuplicateDetector(repository)
+    else:
+        detector = LangGraphDuplicateDetector(
+            semantic_store,
+            fallback=HeuristicDuplicateDetector(repository),
+            verifier=build_gemini_verifier(api_key, chat_model),
+        )
+    return IncidentService(
+        repository,
+        semantic_store=semantic_store,
+        duplicate_detector=detector,
+        triage_classifier=triage_agent,
     )
-    detector = LangGraphDuplicateDetector(
-        semantic_store,
-        fallback=HeuristicDuplicateDetector(repository),
-        verifier=build_gemini_verifier(api_key, chat_model),
-    )
-    return IncidentService(repository, semantic_store=semantic_store, duplicate_detector=detector)

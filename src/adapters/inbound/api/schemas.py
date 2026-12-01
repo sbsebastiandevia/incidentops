@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 def _not_blank(value: str) -> str:
@@ -30,6 +30,8 @@ class TriageResponse(BaseModel):
     recommended_team: str
     duplicate_group_key: str
     consistency_ratio: float
+    strategy: str = "heuristic"
+    similar_incident_ids: List[str] = Field(default_factory=list)
 
 
 class ActiveIncidentItem(BaseModel):
@@ -76,6 +78,8 @@ class IncidentCreatedResponse(BaseModel):
     is_duplicate: bool
     duplicate_of: List[str]
     duplicate_strategy: str = "exact_key"
+    triage_strategy: str = "heuristic"
+    similar_incident_ids: List[str] = Field(default_factory=list)
 
 
 class SLAEvaluationResponse(BaseModel):

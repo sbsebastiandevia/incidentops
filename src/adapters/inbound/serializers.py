@@ -41,6 +41,8 @@ def registration_to_dict(reg: IncidentRegistration) -> Dict[str, Any]:
         "is_duplicate": reg.is_duplicate,
         "duplicate_of": reg.duplicate_of,
         "duplicate_strategy": reg.duplicate_strategy,
+        "triage_strategy": reg.triage.strategy,
+        "similar_incident_ids": reg.triage.similar_incident_ids,
     })
 
 

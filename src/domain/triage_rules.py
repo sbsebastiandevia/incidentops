@@ -94,6 +94,15 @@ FALLBACK_RULE = TriageRule(
 )
 
 
+def known_triage_categories() -> Tuple[Tuple[str, str, TeamName, SeverityLevel, str], ...]:
+    """Catálogo (componente, síntoma, equipo, severidad, justificación) de las reglas.
+
+    Lo usan clasificadores externos (por ejemplo un agente con LLM) para reutilizar los mismos
+    componentes y claves de duplicados `<componente>:<síntoma>` que el motor determinista.
+    """
+    return tuple((r.component, r.symptom, r.team, r.severity, r.why) for r in TRIAGE_RULES)
+
+
 def _normalize(text: str) -> str:
     """Pasa a minúsculas y elimina tildes para comparar sin depender de la ortografía."""
     decomposed = unicodedata.normalize("NFD", text.lower())

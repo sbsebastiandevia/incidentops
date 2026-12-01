@@ -10,6 +10,7 @@ from src.application.ports import (
     DuplicateDetectorPort,
     IncidentRepositoryPort,
     IncidentSemanticSearchPort,
+    TriageClassifierPort,
 )
 from src.domain.models import (
     Incident,
@@ -88,10 +89,18 @@ class IncidentService:
         repository: Optional[IncidentRepositoryPort] = None,
         semantic_store: Optional[IncidentSemanticSearchPort] = None,
         duplicate_detector: Optional[DuplicateDetectorPort] = None,
+        triage_classifier: Optional[TriageClassifierPort] = None,
     ) -> None:
         self._repository = repository
         self._semantic_store = semantic_store
         self._duplicate_detector = duplicate_detector
+        self._triage_classifier = triage_classifier
+
+    def _classify(self, incident_id: str, raw_text: str) -> TriageResult:
+        """Clasificador inyectado (H005) o, si no hay, las reglas del dominio."""
+        if self._triage_classifier is None:
+            return classify_incident_report(incident_id, raw_text)
+        return self._triage_classifier.classify(incident_id, raw_text)
 
     @property
     def repository(self) -> IncidentRepositoryPort:
@@ -100,8 +109,8 @@ class IncidentService:
         return self._repository
 
     def triage_incident(self, incident_id: str, raw_text: str) -> TriageResult:
-        """Clasifica un reporte sin persistirlo (H001)."""
-        return classify_incident_report(
+        """Clasifica un reporte sin persistirlo (H001; con agente desde H005)."""
+        return self._classify(
             _require_text(incident_id, "incident_id"),
             _require_text(raw_text, "raw_text"),
         )
@@ -159,7 +168,7 @@ class IncidentService:
             )
         created = normalize_timestamp(created_at or datetime.now())
 
-        triage = classify_incident_report(incident_id, raw_text)
+        triage = self._classify(incident_id, raw_text)
         if self._duplicate_detector is not None:
             detection = self._duplicate_detector.detect_open_duplicates(
                 incident_id, title, raw_text, triage.duplicate_group_key

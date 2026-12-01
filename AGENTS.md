@@ -16,6 +16,9 @@ decisiones históricas, en `docs/adr/`.
 - Semana 3: servidor MCP (`mcp` v2, `MCPServer`, stdio), índice semántico en pgvector con
   embeddings `gemini-embedding-001` (768 dims) y agente LangGraph de duplicados con Gemini.
   Sin PostgreSQL o sin `GEMINI_API_KEY` todo funciona con la heurística determinista.
+- H005 (ADR-005): el triaje pasa por `TriageClassifierPort`. Con `GEMINI_API_KEY` clasifica
+  `LangGraphTriageAgent` (`strategy="langgraph_agent"`, con `similar_incident_ids` si hay
+  pgvector); sin clave o ante fallos, las reglas (`strategy="heuristic_fallback"`).
 
 ## Estructura (Arquitectura Hexagonal, ADR-003)
 
@@ -26,8 +29,9 @@ src/
   adapters/inbound/    api/ (schemas.py, app.py), cli.py (Typer), mcp_server.py (MCP) y
                        serializers.py (JSON compartido por CLI y MCP)
   adapters/outbound/   sqlite_repository.py, postgres_repository.py, pgvector_semantic_store.py,
-                       langgraph_duplicate_detector.py y factory.py (create_repository,
-                       create_incident_service: único punto de composición)
+                       langgraph_duplicate_detector.py, langgraph_triage_agent.py (H005:
+                       LangGraphTriageAgent + RuleBasedTriageClassifier) y factory.py
+                       (create_repository, create_incident_service: único punto de composición)
   context_audit.py     Auditoría de tokens (Semana 1, no modificar)
 tests/                 Pruebas BDD por especificación (test_spec_XXX_*.py)
 specs/                 Especificaciones por hito (Spec Kit desde el 002)

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Tuple
 
 SeverityLevel = Literal["P0", "P1", "P2", "P3"]
 IncidentStatus = Literal["OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED", "RESOLVED"]
@@ -58,6 +58,10 @@ class TriageResult:
     recommended_team: TeamName = "Backend-Core"
     duplicate_group_key: str = ""
     consistency_ratio: float = 1.0
+    # H005: quién clasificó ("heuristic", "langgraph_agent", "heuristic_fallback") y qué
+    # incidentes históricos similares se usaron como referencia (máximo 3).
+    strategy: str = "heuristic"
+    similar_incident_ids: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

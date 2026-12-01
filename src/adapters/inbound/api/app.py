@@ -46,6 +46,8 @@ def _created_response(registration: IncidentRegistration) -> IncidentCreatedResp
         is_duplicate=registration.is_duplicate,
         duplicate_of=registration.duplicate_of,
         duplicate_strategy=registration.duplicate_strategy,
+        triage_strategy=triage.strategy,
+        similar_incident_ids=list(triage.similar_incident_ids),
     )
 
 

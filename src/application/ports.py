@@ -7,6 +7,7 @@ from src.domain.models import (
     Incident,
     IncidentStatus,
     SimilarIncidentMatch,
+    TriageResult,
 )
 
 
@@ -61,6 +62,14 @@ class IncidentSemanticSearchPort(Protocol):
         min_similarity: float = 0.45,
     ) -> List[SimilarIncidentMatch]:
         """Incidentes más parecidos al texto, ordenados de mayor a menor similitud."""
+        ...
+
+
+@runtime_checkable
+class TriageClassifierPort(Protocol):
+    """Clasifica un reporte (severidad, componente, equipo y clave de duplicados)."""
+
+    def classify(self, incident_id: str, raw_text: str) -> TriageResult:
         ...
 
 

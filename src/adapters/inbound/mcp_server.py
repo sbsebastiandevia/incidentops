@@ -80,6 +80,13 @@ def triage_incident(incident_id: str, raw_text: str) -> Dict[str, Any]:
     decidir si escalar, sin crear un registro. Para registrar el incidente usa
     `create_incident`.
 
+    Cómo clasifica: si el servidor tiene GEMINI_API_KEY, un agente (LangGraph + Gemini)
+    entiende el reporte aunque no use palabras clave y, antes de decidir, consulta la
+    memoria semántica de incidentes ya registrados (abiertos y resueltos, hasta 3 con
+    similitud >= 0.45) para mantener el mismo componente, equipo y clave. Si falta la
+    clave, el modelo falla, se agota el tiempo o responde valores inválidos, se usan
+    automáticamente las reglas deterministas: la herramienta nunca falla por la IA.
+
     Args:
         incident_id: Identificador del reporte, por ejemplo "INC-1001". No puede estar
             vacío ni contener solo espacios.
@@ -95,10 +102,17 @@ def triage_incident(incident_id: str, raw_text: str) -> Dict[str, Any]:
         - duplicate_group_key (str): clave "<componente>:<síntoma>" para agrupar reportes
           equivalentes, por ejemplo "payments-gateway:http-502-outage".
         - rationale (str): justificación de la severidad.
-        - consistency_ratio (float): 1.0 para clasificaciones deterministas.
+        - consistency_ratio (float): 1.0.
+        - strategy (str): quién clasificó: "langgraph_agent" (agente con IA),
+          "heuristic_fallback" (reglas, porque el agente no estaba disponible o falló) o
+          "heuristic" (modo heredado sin clasificador configurado).
+        - similar_incident_ids (list[str]): IDs de incidentes históricos parecidos usados
+          como referencia (máximo 3; vacía si no hay memoria semántica o nada se parece).
+          Son contexto, no duplicados confirmados.
 
     Errors:
-        - "[422] Entrada inválida" si incident_id o raw_text están vacíos.
+        - "[422] Entrada inválida" si incident_id o raw_text están vacíos. Se valida antes
+          de llamar al agente, así que no consume cuota de IA.
     """
     try:
         return triage_to_dict(get_service().triage_incident(incident_id, raw_text))
@@ -117,9 +131,12 @@ def create_incident(
 
     MODIFICA ESTADO: guarda el incidente en la base de datos configurada. Si el
     identificador ya existe, actualiza ese registro (no crea un duplicado). Clasifica el
-    reporte con el mismo motor de `triage_incident` y busca incidentes abiertos
-    (OPEN, IN_PROGRESS o ESCALATION_REQUIRED) que describan el mismo problema; los
-    incidentes RESOLVED nunca cuentan como duplicados.
+    reporte con el mismo clasificador de `triage_incident` (agente con memoria semántica o
+    reglas de respaldo) y busca incidentes abiertos (OPEN, IN_PROGRESS o
+    ESCALATION_REQUIRED) que describan el mismo problema; los incidentes RESOLVED nunca
+    cuentan como duplicados. Con PostgreSQL + pgvector, el incidente queda además indexado
+    en la memoria semántica para futuras consultas; si la indexación falla (cuota o red),
+    el registro igual se guarda.
 
     Args:
         title: Descripción corta del incidente. Obligatoria, no vacía.
@@ -139,6 +156,9 @@ def create_incident(
         - "semantic_short_circuit": no hubo candidatos parecidos; no se llamó al LLM.
         - "heuristic_fallback": falló el índice o el LLM y se usó la clave exacta.
         - "heuristic" / "exact_key": modo sin IA (SQLite o sin GEMINI_API_KEY).
+        También incluye triage_strategy ("langgraph_agent", "heuristic_fallback" o
+        "heuristic", igual que strategy en `triage_incident`) y similar_incident_ids
+        (hasta 3 incidentes históricos parecidos usados como contexto de clasificación).
 
     Errors:
         - "[422] Entrada inválida" si title o raw_text están vacíos o created_at no es
