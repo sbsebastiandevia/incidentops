@@ -1,18 +1,23 @@
-"""Adaptador CLI (Typer): mismos casos de uso que la API, salida en JSON.
+"""Adaptador CLI (Typer): mismos casos de uso que la API y MCP, salida en JSON.
 
-El repositorio se elige con la variable de entorno DATABASE_URL
-(por defecto `sqlite:///:memory:`, que se vacía al terminar cada comando).
+El servicio se arma con src.adapters.outbound.factory.create_incident_service(), que lee
+DATABASE_URL (por defecto `sqlite:///:memory:`, que se vacía al terminar cada comando).
 """
 
 import json
-import os
-from dataclasses import asdict
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 import typer
 
-from src.adapters.outbound.factory import create_repository
+from src.adapters.inbound.serializers import (
+    health_to_dict,
+    parse_iso_datetime,
+    registration_to_dict,
+    sla_to_dict,
+    summary_to_dict,
+    triage_to_dict,
+)
+from src.adapters.outbound.factory import create_incident_service
 from src.application.services import IncidentNotFoundError, IncidentService, ValidationError
 
 app = typer.Typer(help="IncidentOps desde la terminal.", no_args_is_help=True)
@@ -24,17 +29,11 @@ def main() -> None:
 
 
 def _service() -> IncidentService:
-    return IncidentService(create_repository(os.environ.get("DATABASE_URL")))
-
-
-def _json_default(value: Any) -> str:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    raise TypeError(f"No serializable: {type(value).__name__}")
+    return create_incident_service()
 
 
 def _print_json(payload: Dict[str, Any]) -> None:
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default))
+    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def _fail(message: str) -> None:
@@ -42,13 +41,11 @@ def _fail(message: str) -> None:
     raise typer.Exit(code=1)
 
 
-def _parse_datetime(value: Optional[str], option: str) -> Optional[datetime]:
-    if value is None:
-        return None
+def _parse_datetime(value: Optional[str], option: str):
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        _fail(f"{option} debe ser una fecha ISO 8601, por ejemplo 2026-11-09T09:00:00")
+        return parse_iso_datetime(value, option)
+    except ValueError as exc:
+        _fail(str(exc))
 
 
 @app.command()
@@ -58,20 +55,19 @@ def triage(
 ) -> None:
     """Clasifica un reporte sin guardarlo."""
     try:
-        result = IncidentService().triage_incident(incident_id, raw_text)
+        result = _service().triage_incident(incident_id, raw_text)
     except ValidationError as exc:
         _fail(str(exc))
-    _print_json(asdict(result))
+    _print_json(triage_to_dict(result))
 
 
 @app.command()
 def health() -> None:
     """Chequeo de conectividad con la base configurada en DATABASE_URL."""
-    if _service().check_health():
-        _print_json({"status": "ok", "database": "connected"})
-        return
-    _print_json({"status": "error", "database": "unavailable"})
-    raise typer.Exit(code=1)
+    ok = _service().check_health()
+    _print_json(health_to_dict(ok))
+    if not ok:
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -87,7 +83,7 @@ def summary(
         result = _service().get_active_incidents_summary(component, reference)
     except ValidationError as exc:
         _fail(str(exc))
-    _print_json(asdict(result))
+    _print_json(summary_to_dict(result))
 
 
 @app.command()
@@ -108,19 +104,7 @@ def create(
         reg = _service().create_incident(title, raw_text, incident_id, created, status)
     except ValidationError as exc:
         _fail(str(exc))
-    _print_json({
-        "incident_id": reg.incident.incident_id,
-        "title": reg.incident.title,
-        "status": reg.incident.status,
-        "created_at": reg.incident.created_at,
-        "severity": reg.triage.severity,
-        "component": reg.triage.component,
-        "recommended_team": reg.triage.recommended_team,
-        "duplicate_group_key": reg.triage.duplicate_group_key,
-        "rationale": reg.triage.rationale,
-        "is_duplicate": reg.is_duplicate,
-        "duplicate_of": reg.duplicate_of,
-    })
+    _print_json(registration_to_dict(reg))
 
 
 @app.command()
@@ -136,7 +120,7 @@ def sla(
         evaluation = _service().evaluate_incident_sla(incident_id, reference)
     except (IncidentNotFoundError, ValidationError) as exc:
         _fail(str(exc))
-    _print_json(asdict(evaluation))
+    _print_json(sla_to_dict(evaluation))
 
 
 if __name__ == "__main__":

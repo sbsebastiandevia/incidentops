@@ -1,6 +1,5 @@
 """Adaptador REST: traduce HTTP <-> IncidentService."""
 
-import os
 from dataclasses import asdict
 from datetime import datetime
 from typing import Optional
@@ -18,7 +17,7 @@ from src.adapters.inbound.api.schemas import (
     TriageRequest,
     TriageResponse,
 )
-from src.adapters.outbound.factory import create_repository
+from src.adapters.outbound.factory import create_incident_service
 from src.application.services import (
     IncidentNotFoundError,
     IncidentRegistration,
@@ -28,8 +27,8 @@ from src.application.services import (
 
 
 def build_service() -> IncidentService:
-    """Arma el servicio con el repositorio indicado por DATABASE_URL."""
-    return IncidentService(create_repository(os.environ.get("DATABASE_URL")))
+    """Arma el servicio desde el entorno (DATABASE_URL y, desde la Semana 3, GEMINI_*)."""
+    return create_incident_service()
 
 
 def _created_response(registration: IncidentRegistration) -> IncidentCreatedResponse:
