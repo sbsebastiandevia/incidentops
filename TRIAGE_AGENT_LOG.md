@@ -31,7 +31,7 @@
 | **5** | Cobro en carrito (similitud histórica) | P0, `payments-gateway`, IDs de los Casos 1/2 como similares | **P3**, `reporting-api`, Backend-Core, `reporting-api:unclassified` | **P0**, `payments-gateway`, Backend-Core, `payments-gateway:http-502-outage` | `langgraph_agent`, `[]` (sin pgvector no hay memoria semántica; no se verificó en vivo) |
 | **6** | Ejecución sin `GEMINI_API_KEY` (*Fallback*) | Respuesta válida, `heuristic_fallback` | P3, `reporting-api`, Backend-Core, `reporting-api:unclassified` | El servidor no falló: P3, `reporting-api:unclassified` (son las reglas) | `heuristic_fallback`, `[]` |
 
-Lectura: de los 5 casos con Gemini, las reglas aciertan 2 (Casos 1 y 3) y el agente aciertan los 5.
+Lectura: de los 5 casos con Gemini, las reglas aciertan 2 (Casos 1 y 3) y el agente acierta los 5.
 Los tres fallos de las reglas son falsos negativos graves: dos caídas de cobros (Casos 2 y 5) y una
 fuga de datos entre clientes (Caso 4) quedaron como P3 "sin clasificar". Cada llamada al agente
 tardó entre 0,7 y 0,9 s según los registros del servidor. El Caso 6 muestra el costo del respaldo:
