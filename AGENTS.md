@@ -12,7 +12,10 @@ decisiones históricas, en `docs/adr/`.
 - Persistencia dual (ADR-004), elegida con `DATABASE_URL`:
   - `sqlite:///...` o variable ausente (por defecto `sqlite:///:memory:`) → `sqlite3` estándar.
   - `postgresql://...` → PostgreSQL con `psycopg[binary]`, sin ORM.
-- Runtime: Docker Compose con `api` (python:3.12-slim + uv) y `db` (postgres:16-alpine).
+- Runtime: Docker Compose con `api` (python:3.12-slim + uv) y `db` (`pgvector/pgvector:pg16`).
+- Semana 3: servidor MCP (`mcp` v2, `MCPServer`, stdio), índice semántico en pgvector con
+  embeddings `gemini-embedding-001` (768 dims) y agente LangGraph de duplicados con Gemini.
+  Sin PostgreSQL o sin `GEMINI_API_KEY` todo funciona con la heurística determinista.
 
 ## Estructura (Arquitectura Hexagonal, ADR-003)
 
@@ -20,8 +23,11 @@ decisiones históricas, en `docs/adr/`.
 src/
   domain/              Núcleo puro: models.py, triage_rules.py, sla_calculator.py
   application/         ports.py (IncidentRepositoryPort), services.py (IncidentService)
-  adapters/inbound/    api/ (schemas.py, app.py con create_app) y cli.py (Typer)
-  adapters/outbound/   sqlite_repository.py, postgres_repository.py, factory.py (create_repository)
+  adapters/inbound/    api/ (schemas.py, app.py), cli.py (Typer), mcp_server.py (MCP) y
+                       serializers.py (JSON compartido por CLI y MCP)
+  adapters/outbound/   sqlite_repository.py, postgres_repository.py, pgvector_semantic_store.py,
+                       langgraph_duplicate_detector.py y factory.py (create_repository,
+                       create_incident_service: único punto de composición)
   context_audit.py     Auditoría de tokens (Semana 1, no modificar)
 tests/                 Pruebas BDD por especificación (test_spec_XXX_*.py)
 specs/                 Especificaciones por hito (Spec Kit desde el 002)
@@ -48,7 +54,10 @@ uv run python -m src.adapters.inbound.cli create --title "Dashboard lento" --raw
 uv run python -m src.adapters.inbound.cli sla --incident-id INC-XXXXXXXX --reference-time 2026-11-09T09:00:00
 uv run uvicorn src.adapters.inbound.api.app:app --reload   # API en http://127.0.0.1:8000/docs
 
+uv run python -m src.adapters.inbound.mcp_server   # servidor MCP por stdio (lo lanza OpenCode, ver opencode.json)
+
 docker compose config -q && echo "Compose OK"      # valida la definición sin daemon
+docker compose up -d db                            # solo PostgreSQL + pgvector en localhost:5432
 docker compose up --build                          # api + db; luego http://localhost:8000/health
 ```
 
@@ -61,7 +70,16 @@ La prueba contra PostgreSQL real se activa con `TEST_POSTGRES_URL`, por ejemplo:
 `docker run -d --name pg-test -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:16-alpine` y
 `TEST_POSTGRES_URL=postgresql://postgres:test@localhost:55432/postgres uv run pytest -v`.
 
+Variables de entorno: copiar `.env.example` a `.env` (ignorado por git). `opencode.json` las
+recibe con `{env:...}`, así que deben estar cargadas en la terminal que abre OpenCode. La prueba
+de pgvector real se activa con `TEST_PGVECTOR_URL`.
+
 ## Reglas de trabajo
+
+- El servidor MCP usa stdio: nunca escribir en stdout desde `src/` (logs y avisos a `sys.stderr`).
+  Los errores previstos en herramientas MCP se lanzan como `ToolError` para que el mensaje llegue
+  al cliente; cualquier otra excepción la oculta el SDK.
+- Toda prueba de IA es offline: dobles de `tests/fakes.py` (índice en memoria y LLM falso).
 
 - Trabajar primero en modo **Plan** (leer, preguntar, proponer) y pasar a **Build** solo con el
   plan aprobado.

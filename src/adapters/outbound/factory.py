@@ -37,10 +37,45 @@ def create_repository(database_url: Optional[str] = None) -> IncidentRepositoryP
     )
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+
+
 def create_incident_service(
     database_url: Optional[str] = None, env: Optional[Mapping[str, str]] = None
 ) -> IncidentService:
-    """Arma IncidentService para los adaptadores primarios a partir del entorno."""
+    """Arma IncidentService para los adaptadores primarios (REST, CLI y MCP).
+
+    - PostgreSQL + GEMINI_API_KEY: PgVectorIncidentSemanticStore + LangGraphDuplicateDetector
+      (con HeuristicDuplicateDetector como fallback).
+    - SQLite o sin GEMINI_API_KEY: HeuristicDuplicateDetector y sin índice semántico.
+    """
+    from src.adapters.outbound.langgraph_duplicate_detector import (
+        HeuristicDuplicateDetector,
+        LangGraphDuplicateDetector,
+        build_gemini_verifier,
+    )
+
     env = os.environ if env is None else env
     url = database_url if database_url is not None else env.get("DATABASE_URL")
-    return IncidentService(create_repository(url))
+    repository = create_repository(url)
+    api_key = (env.get("GEMINI_API_KEY") or "").strip()
+
+    if not (is_postgres_url(url) and api_key):
+        return IncidentService(repository, duplicate_detector=HeuristicDuplicateDetector(repository))
+
+    from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
+
+    chat_model = (env.get("GEMINI_MODEL") or "").strip() or DEFAULT_GEMINI_MODEL
+    embedding_model = (
+        (env.get("GEMINI_EMBEDDING_MODEL") or "").strip() or DEFAULT_GEMINI_EMBEDDING_MODEL
+    )
+    semantic_store = PgVectorIncidentSemanticStore(
+        url.strip(), api_key=api_key, model=embedding_model
+    )
+    detector = LangGraphDuplicateDetector(
+        semantic_store,
+        fallback=HeuristicDuplicateDetector(repository),
+        verifier=build_gemini_verifier(api_key, chat_model),
+    )
+    return IncidentService(repository, semantic_store=semantic_store, duplicate_detector=detector)

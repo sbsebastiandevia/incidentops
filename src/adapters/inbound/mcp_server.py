@@ -21,12 +21,18 @@ from src.adapters.inbound.serializers import (
     health_to_dict,
     parse_iso_datetime,
     registration_to_dict,
+    similar_to_dict,
     sla_to_dict,
     summary_to_dict,
     triage_to_dict,
 )
 from src.adapters.outbound.factory import create_incident_service
-from src.application.services import IncidentNotFoundError, IncidentService, ValidationError
+from src.application.services import (
+    IncidentNotFoundError,
+    IncidentService,
+    SemanticSearchUnavailableError,
+    ValidationError,
+)
 
 logging.basicConfig(
     stream=sys.stderr, level=logging.INFO, format="%(asctime)s [incidentops-mcp] %(message)s"
@@ -127,8 +133,12 @@ def create_incident(
     Returns:
         Diccionario con incident_id, title, status ("OPEN"), created_at (ISO 8601),
         severity, component, recommended_team, duplicate_group_key, rationale,
-        is_duplicate (bool) y duplicate_of (lista de IDs de incidentes abiertos
-        equivalentes, vacía si no hay).
+        is_duplicate (bool), duplicate_of (lista de IDs de incidentes abiertos
+        equivalentes, vacía si no hay) y duplicate_strategy, que indica cómo se decidió:
+        - "langgraph_agent": búsqueda semántica en pgvector + verificación con Gemini.
+        - "semantic_short_circuit": no hubo candidatos parecidos; no se llamó al LLM.
+        - "heuristic_fallback": falló el índice o el LLM y se usó la clave exacta.
+        - "heuristic" / "exact_key": modo sin IA (SQLite o sin GEMINI_API_KEY).
 
     Errors:
         - "[422] Entrada inválida" si title o raw_text están vacíos o created_at no es
@@ -208,6 +218,44 @@ def evaluate_incident_sla(incident_id: str, reference_time: Optional[str] = None
     except (ValidationError, ValueError) as exc:
         raise _validation_error(exc) from exc
     return sla_to_dict(evaluation)
+
+
+@mcp.tool()
+def search_similar_incidents(query: str, limit: int = 5, only_open: bool = True) -> Dict[str, Any]:
+    """Busca incidentes registrados que se parecen semánticamente a un texto. Solo consulta.
+
+    Compara el texto con el índice vectorial de incidentes (embeddings de Gemini en
+    pgvector) por similitud coseno, así que encuentra reportes equivalentes aunque usen
+    otras palabras (por ejemplo "no pasan los pagos" frente a "HTTP 502 en la pasarela").
+    Una similitud alta NO garantiza la misma causa raíz; úsala como contexto y confirma
+    con el usuario o con `create_incident`, que verifica duplicados con un agente.
+
+    Args:
+        query: Texto a comparar, por ejemplo un síntoma descrito por el usuario. No vacío.
+        limit: Máximo de resultados (entero mayor que 0). Por defecto 5.
+        only_open: Si es True (por defecto) solo busca entre OPEN, IN_PROGRESS y
+            ESCALATION_REQUIRED; si es False incluye también incidentes RESOLVED.
+
+    Returns:
+        Diccionario {"query": str, "results": [...]}. Cada resultado trae incident_id,
+        title, component, status, similarity_score (0 a 1, mayor es más parecido) y
+        snippet (inicio del reporte). Lista vacía si nada supera el umbral de 0.45.
+
+    Errors:
+        - "[422] Entrada inválida" si query está vacía o limit <= 0.
+        - "[503] Búsqueda semántica no disponible" si el servidor corre sin PostgreSQL +
+          pgvector o sin GEMINI_API_KEY, o si la base vectorial no responde.
+    """
+    try:
+        matches = get_service().search_similar_incidents(query, limit, only_open)
+    except ValidationError as exc:
+        raise _validation_error(exc) from exc
+    except SemanticSearchUnavailableError as exc:
+        raise ToolError(f"[503] Búsqueda semántica no disponible: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - red o cuota de Gemini, base vectorial caída
+        logger.warning("search_similar_incidents falló: %s", exc)
+        raise ToolError(f"[503] Búsqueda semántica no disponible: {exc}") from exc
+    return {"query": query, "results": [similar_to_dict(m) for m in matches]}
 
 
 @mcp.tool()

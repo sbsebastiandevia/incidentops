@@ -45,6 +45,7 @@ def _created_response(registration: IncidentRegistration) -> IncidentCreatedResp
         rationale=triage.rationale,
         is_duplicate=registration.is_duplicate,
         duplicate_of=registration.duplicate_of,
+        duplicate_strategy=registration.duplicate_strategy,
     )
 
 

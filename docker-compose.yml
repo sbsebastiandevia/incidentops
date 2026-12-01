@@ -3,7 +3,10 @@
 # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB (por ejemplo, en un archivo .env no versionado).
 services:
   db:
-    image: postgres:16-alpine
+    # PostgreSQL 16 con la extensión pgvector (índice semántico, Semana 3).
+    image: pgvector/pgvector:pg16
+    ports:
+      - "5432:5432"   # el servidor MCP local (uv run ...) se conecta a localhost:5432
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-incidentops}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incidentops}
@@ -21,6 +24,10 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-incidentops}:${POSTGRES_PASSWORD:-incidentops}@db:5432/${POSTGRES_DB:-incidentops}
+      # Sin GEMINI_API_KEY la API funciona igual con el motor determinista (fallback).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
     ports:
       - "8000:8000"
     depends_on:

@@ -75,6 +75,7 @@ class IncidentCreatedResponse(BaseModel):
     rationale: str
     is_duplicate: bool
     duplicate_of: List[str]
+    duplicate_strategy: str = "exact_key"
 
 
 class SLAEvaluationResponse(BaseModel):

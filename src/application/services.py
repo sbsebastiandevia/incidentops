@@ -1,14 +1,20 @@
 """Casos de uso de IncidentOps compartidos por todos los adaptadores primarios."""
 
+import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import List, Optional, get_args
 
-from src.application.ports import IncidentRepositoryPort
+from src.application.ports import (
+    DuplicateDetectorPort,
+    IncidentRepositoryPort,
+    IncidentSemanticSearchPort,
+)
 from src.domain.models import (
     Incident,
     IncidentStatus,
+    SimilarIncidentMatch,
     SLAEvaluation,
     SeverityLevel,
     TriageResult,
@@ -31,6 +37,10 @@ class IncidentNotFoundError(LookupError):
         self.incident_id = incident_id
 
 
+class SemanticSearchUnavailableError(RuntimeError):
+    """No hay un índice semántico configurado (requiere PostgreSQL + GEMINI_API_KEY)."""
+
+
 @dataclass(frozen=True)
 class IncidentRegistration:
     """Resultado de registrar un incidente: entidad guardada, clasificación y duplicados."""
@@ -39,6 +49,7 @@ class IncidentRegistration:
     triage: TriageResult
     is_duplicate: bool
     duplicate_of: List[str]
+    duplicate_strategy: str = "exact_key"
 
 
 @dataclass(frozen=True)
@@ -72,8 +83,15 @@ def _require_text(value: Optional[str], field_name: str) -> str:
 class IncidentService:
     """Punto de entrada único a la lógica de negocio para REST, CLI y futuros adaptadores."""
 
-    def __init__(self, repository: Optional[IncidentRepositoryPort] = None) -> None:
+    def __init__(
+        self,
+        repository: Optional[IncidentRepositoryPort] = None,
+        semantic_store: Optional[IncidentSemanticSearchPort] = None,
+        duplicate_detector: Optional[DuplicateDetectorPort] = None,
+    ) -> None:
         self._repository = repository
+        self._semantic_store = semantic_store
+        self._duplicate_detector = duplicate_detector
 
     @property
     def repository(self) -> IncidentRepositoryPort:
@@ -142,9 +160,16 @@ class IncidentService:
         created = normalize_timestamp(created_at or datetime.now())
 
         triage = classify_incident_report(incident_id, raw_text)
-        duplicates = self.repository.find_open_duplicates(
-            triage.duplicate_group_key, exclude_incident_id=incident_id
-        )
+        if self._duplicate_detector is not None:
+            detection = self._duplicate_detector.detect_open_duplicates(
+                incident_id, title, raw_text, triage.duplicate_group_key
+            )
+            duplicate_ids, duplicate_strategy = list(detection.duplicate_of), detection.strategy
+        else:
+            duplicates = self.repository.find_open_duplicates(
+                triage.duplicate_group_key, exclude_incident_id=incident_id
+            )
+            duplicate_ids, duplicate_strategy = [d.incident_id for d in duplicates], "exact_key"
         incident = Incident(
             incident_id=incident_id,
             title=title,
@@ -157,13 +182,43 @@ class IncidentService:
             duplicate_group_key=triage.duplicate_group_key,
         )
         self.repository.save_incident(incident)
-        duplicate_ids = [d.incident_id for d in duplicates]
+        self._index(incident, raw_text)
         return IncidentRegistration(
             incident=incident,
             triage=triage,
             is_duplicate=bool(duplicate_ids),
             duplicate_of=duplicate_ids,
+            duplicate_strategy=duplicate_strategy,
         )
+
+    def _index(self, incident: Incident, raw_text: str) -> None:
+        """Indexa en el almacén semántico; un fallo (cuota, red) no aborta el registro."""
+        if self._semantic_store is None:
+            return
+        try:
+            self._semantic_store.index_incident(
+                incident.incident_id, incident.title, raw_text, incident.component, incident.status
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[incidentops] aviso: no se indexó {incident.incident_id} en el almacén "
+                f"semántico: {exc}",
+                file=sys.stderr,
+            )
+
+    def search_similar_incidents(
+        self, query: str, limit: int = 5, only_open: bool = True
+    ) -> List[SimilarIncidentMatch]:
+        """Busca incidentes parecidos por similitud coseno en el índice semántico."""
+        query = _require_text(query, "query")
+        if limit <= 0:
+            raise ValidationError("'limit' debe ser mayor que 0.")
+        if self._semantic_store is None:
+            raise SemanticSearchUnavailableError(
+                "La búsqueda semántica requiere DATABASE_URL de PostgreSQL con pgvector y "
+                "GEMINI_API_KEY."
+            )
+        return self._semantic_store.search_similar(query, limit=limit, only_open=only_open)
 
     def evaluate_incident_sla(
         self, incident_id: str, reference_time: Optional[datetime] = None

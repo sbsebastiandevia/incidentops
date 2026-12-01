@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from src.application.services import ActiveIncidentsSummary, IncidentRegistration
-from src.domain.models import SLAEvaluation, TriageResult
+from src.domain.models import SimilarIncidentMatch, SLAEvaluation, TriageResult
 
 
 def to_jsonable(value: Any) -> Any:
@@ -40,7 +40,12 @@ def registration_to_dict(reg: IncidentRegistration) -> Dict[str, Any]:
         "rationale": reg.triage.rationale,
         "is_duplicate": reg.is_duplicate,
         "duplicate_of": reg.duplicate_of,
+        "duplicate_strategy": reg.duplicate_strategy,
     })
+
+
+def similar_to_dict(match: SimilarIncidentMatch) -> Dict[str, Any]:
+    return to_jsonable(asdict(match))
 
 
 def summary_to_dict(summary: ActiveIncidentsSummary) -> Dict[str, Any]:

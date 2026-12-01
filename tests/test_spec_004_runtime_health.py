@@ -140,7 +140,8 @@ def test_bdd_archivos_de_contenedores_definen_db_y_api():
     for excluded in (".git", ".venv", "__pycache__", "*.db", ".env", "tests", "specs"):
         assert excluded in dockerignore
 
-    assert "image: postgres:16-alpine" in compose
+    # Semana 3: la imagen evolucionó de postgres:16-alpine a PostgreSQL 16 + pgvector.
+    assert "image: pgvector/pgvector:pg16" in compose
     assert "pg_isready" in compose
     assert "pgdata:/var/lib/postgresql/data" in compose
     assert "DATABASE_URL: postgresql://" in compose and "@db:5432/" in compose
