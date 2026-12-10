@@ -16,6 +16,10 @@ decisiones históricas, en `docs/adr/`.
 - Semana 3: servidor MCP (`mcp` v2, `MCPServer`, stdio), índice semántico en pgvector con
   embeddings `gemini-embedding-001` (768 dims) y agente LangGraph de duplicados con Gemini.
   Sin PostgreSQL o sin `GEMINI_API_KEY` todo funciona con la heurística determinista.
+- Semana 4 (ADR-006): evaluación con MLflow 3 en `evals/` (fuera de `src/`). Scorers
+  deterministas (`@scorer`) + juez LLM (`make_judge` con `gemini:/<GEMINI_JUDGE_MODEL>`), corpus
+  aislado en `db-eval` (`EVAL_DATABASE_URL`, base terminada en `_eval`). `mlflow` está prohibido
+  por Ruff en `src/domain/`, `src/application/` y `src/adapters/inbound/`.
 - H005 (ADR-005): el triaje pasa por `TriageClassifierPort`. Con `GEMINI_API_KEY` clasifica
   `LangGraphTriageAgent` (`strategy="langgraph_agent"`, con `similar_incident_ids` si hay
   pgvector); sin clave o ante fallos, las reglas (`strategy="heuristic_fallback"`).
@@ -33,7 +37,9 @@ src/
                        LangGraphTriageAgent + RuleBasedTriageClassifier) y factory.py
                        (create_repository, create_incident_service: único punto de composición)
   context_audit.py     Auditoría de tokens (Semana 1, no modificar)
-tests/                 Pruebas BDD por especificación (test_spec_XXX_*.py)
+evals/                 Evaluación con MLflow (ADR-006): seed_corpus.py, common.py, inspect_eval.py,
+                       run_dedup_eval.py, run_triage_eval.py, scorers/ y datasets/ (golden JSON)
+tests/                 Pruebas BDD por especificación (test_spec_XXX_*.py, test_week4_*.py)
 specs/                 Especificaciones por hito (Spec Kit desde el 002)
 .specify/              Spec Kit: constitución, plantillas y scripts (PowerShell)
 .opencode/             Comandos /speckit.* y skills (hexagonal-architecture, bdd-acceptance, adr-writer)
@@ -59,6 +65,15 @@ uv run python -m src.adapters.inbound.cli sla --incident-id INC-XXXXXXXX --refer
 uv run uvicorn src.adapters.inbound.api.app:app --reload   # API en http://127.0.0.1:8000/docs
 
 uv run python -m src.adapters.inbound.mcp_server   # servidor MCP por stdio (lo lanza OpenCode, ver opencode.json)
+
+# Evaluaciones (Semana 4, ADR-006): necesitan db-eval (:5433), MLflow (:5000) y GEMINI_API_KEY
+docker compose --profile eval up -d db-eval mlflow  # solo los contenedores de evaluación
+uv run --env-file .env python -m evals.seed_corpus             # siembra los 8 incidentes en db-eval
+uv run --env-file .env python -m evals.run_dedup_eval          # dedup: baseline vs. agente (+ juez)
+uv run --env-file .env python -m evals.run_triage_eval         # triaje: reglas vs. agente (+ juez)
+uv run --env-file .env python -m evals.run_triage_eval --skip-judge   # solo scorers deterministas
+uv run --env-file .env python -m evals.inspect_eval --experiment incidentops-triage-evals --output evals/triage_report.md
+uv run ruff check src/ evals/ tests/               # incluye el bloqueo de mlflow en el núcleo
 
 docker compose config -q && echo "Compose OK"      # valida la definición sin daemon
 docker compose up -d db                            # solo PostgreSQL + pgvector en localhost:5432

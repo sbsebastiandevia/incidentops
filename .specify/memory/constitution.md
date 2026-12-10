@@ -1,3 +1,13 @@
+<!--
+Sync Impact Report (/speckit.constitution, 2026-12-09)
+- Versión: 2.0.0 -> 2.1.0 (MINOR: se agrega un principio y se amplían restricciones).
+- Agregado: VII. Evaluación sistemática de agentes fuera del núcleo (ADR-006).
+- Modificado: V (Ruff cubre src/ evals/ tests/), Restricciones técnicas (mlflow bloqueado y
+  stack de evaluación).
+- Plantillas: plan-template.md y tasks-template.md sin cambios (el chequeo de Constitución ya
+  lee todos los principios).
+- Pendiente: ninguno.
+-->
 # Constitución de IncidentOps
 
 ## Core Principles
@@ -73,8 +83,8 @@ con `uv sync` y sin servicios externos.
 - Cada hito se especifica con escenarios `Given / When / Then` en lenguaje de negocio antes de
   escribir código.
 - Cada escenario MUST tener una prueba automatizada `test_bdd_*` en `tests/`.
-- Un hito se acepta solo si `uv run ruff check src/` termina en `All checks passed!` y
-  `uv run pytest -v` pasa al 100 %.
+- Un hito se acepta solo si `uv run ruff check src/ evals/ tests/` termina en
+  `All checks passed!` y `uv run pytest -v` pasa al 100 %.
 
 Razón: la salida de herramientas deterministas, no la opinión del agente, decide si algo está
 terminado.
@@ -99,6 +109,26 @@ terminado.
 Razón: la IA mejora la comprensión de reportes parafraseados, pero un proveedor gratuito puede
 fallar; el triaje es una función crítica que debe seguir disponible.
 
+### VII. Evaluación sistemática de agentes fuera del núcleo (ADR-006)
+
+- Todo código de evaluación MUST vivir en `evals/`, fuera de `src/`. `evals/` puede importar
+  adaptadores de `src/adapters/outbound/` para armar lo que mide; nada de `src/` importa `evals/`.
+- `mlflow` MUST seguir prohibido por Ruff (`TID251`) en `src/domain/`, `src/application/` y
+  `src/adapters/inbound/`.
+- Las evaluaciones MUST correr contra contenedores dedicados del perfil `eval` de
+  `docker-compose.yml` (`db-eval` en `:5433` y `mlflow` en `:5000`) y MUST NOT alterar la base
+  operativa `db`. `EVAL_DATABASE_URL` se valida antes de conectarse: esquema PostgreSQL, nombre de
+  base terminado en `_eval` y distinta de `DATABASE_URL`.
+- Toda evaluación de un agente MUST combinar scorers deterministas sobre el contrato estructurado
+  (campos exactos, literales del dominio, `strategy`) con un juez LLM parametrizado por
+  `GEMINI_JUDGE_MODEL`, distinto de `GEMINI_MODEL` y con `generate_rationale_first=True`.
+- Cada suite MUST tener pruebas 100 % offline en `tests/` (sin Gemini, Docker ni servidor MLflow)
+  y MUST auditarse periódicamente contra veredictos humanos (matriz de confusión Humano-vs-Juez).
+
+Razón: las pruebas con dobles verifican el cableado, pero no la calidad real del agente. Medir
+con casos de referencia permite comparar contra el baseline y detectar regresiones sin acoplar el
+negocio a la herramienta de evaluación ni arriesgar los datos reales.
+
 ## Restricciones técnicas
 
 - Python >= 3.10 gestionado con `uv`. Dependencias nuevas solo si una especificación las justifica.
@@ -110,7 +140,11 @@ fallar; el triaje es una función crítica que debe seguir disponible.
   credenciales llegan por variables de entorno, nunca escritas en el código.
 - Análisis estático: Ruff con `flake8-tidy-imports` (`TID251` banned-api y `TID252`
   ban-relative-imports) y `ruff.toml` jerárquicos por capa que bloquean `mcp`, `langgraph`,
-  `langchain_*` y `pgvector` fuera de los adaptadores que los usan.
+  `langchain_*` y `pgvector` fuera de los adaptadores que los usan, y `mlflow` en todo el núcleo.
+  El análisis cubre `uv run ruff check src/ evals/ tests/`.
+- Evaluación (ADR-006): MLflow 3 (`mlflow.genai.evaluate`, `@scorer`, `make_judge` con
+  `gemini:/<modelo>`), servidor `ghcr.io/mlflow/mlflow:v3.18.0` y base `db-eval`
+  (`pgvector/pgvector:pg16`) bajo `profiles: ["eval"]`.
 - Las fechas se evalúan en hora local del negocio (Colombia, UTC-5). La normalización de fechas
   con y sin zona horaria es una regla de dominio y vive en `src/domain/sla_calculator.py`; los
   adaptadores solo parsean ISO 8601.
@@ -136,4 +170,4 @@ fallar; el triaje es una función crítica que debe seguir disponible.
 - La guía operativa (estructura y comandos) vive en `AGENTS.md`; la versión manual previa está en
   `docs/constitution.md`.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-01
+**Version**: 2.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-09
