@@ -43,7 +43,7 @@ description: "Tareas del hito 006 - evaluación cuantitativa del agente de triaj
 - [x] T015 Actualizar `AGENTS.md` con los comandos de evaluación
 - [x] T016 Verificar `uv run ruff check src/ evals/ tests/` y `uv run pytest -v`
 - [x] T017 Corrida en vivo contra `db-eval` + MLflow y métricas en `EVALS_LOG.md` (agregada tras `/speckit.analyze`: SC-002 no tenía tarea)
-- [ ] T018 Calibración Humano-vs-Juez de los 10 casos en `EVALS_LOG.md` (agregada tras `/speckit.analyze`: SC-003 no tenía tarea)
+- [x] T018 Calibración Humano-vs-Juez de los 10 casos en `EVALS_LOG.md` (agregada tras `/speckit.analyze`: SC-003 no tenía tarea)
 
 ## Dependencies
 
