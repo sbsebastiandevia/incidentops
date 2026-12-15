@@ -5,6 +5,11 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+# Límites de entrada (Semana 5, V4): evita payloads gigantes hacia el agente y la BD.
+MAX_INCIDENT_ID = 64
+MAX_TITLE = 200
+MAX_RAW_TEXT = 4000
+
 
 def _not_blank(value: str) -> str:
     if not value.strip():
@@ -13,8 +18,8 @@ def _not_blank(value: str) -> str:
 
 
 class TriageRequest(BaseModel):
-    incident_id: str
-    raw_text: str
+    incident_id: str = Field(max_length=MAX_INCIDENT_ID)
+    raw_text: str = Field(max_length=MAX_RAW_TEXT)
 
     @field_validator("incident_id", "raw_text")
     @classmethod
@@ -53,9 +58,9 @@ class ActiveIncidentsSummaryResponse(BaseModel):
 
 
 class CreateIncidentRequest(BaseModel):
-    title: str
-    raw_text: str
-    incident_id: Optional[str] = None
+    title: str = Field(max_length=MAX_TITLE)
+    raw_text: str = Field(max_length=MAX_RAW_TEXT)
+    incident_id: Optional[str] = Field(default=None, max_length=MAX_INCIDENT_ID)
     created_at: Optional[datetime] = None
     status: Optional[str] = None
 

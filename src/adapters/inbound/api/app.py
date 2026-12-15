@@ -1,10 +1,13 @@
 """Adaptador REST: traduce HTTP <-> IncidentService."""
 
+import hmac
+import logging
+import os
 from dataclasses import asdict
 from datetime import datetime
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from src.adapters.inbound.api.schemas import (
@@ -51,9 +54,30 @@ def _created_response(registration: IncidentRegistration) -> IncidentCreatedResp
     )
 
 
+GENERIC_500 = "Error interno inesperado al procesar la solicitud."
+logger = logging.getLogger("incidentops.api")
+
+
+def _verify_optional_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
+    """Si INCIDENTOPS_API_KEY tiene valor, exige X-API-Key igual. Vacía = API abierta."""
+    expected = os.environ.get("INCIDENTOPS_API_KEY", "").strip()
+    if not expected:
+        return
+    if not x_api_key or not hmac.compare_digest(x_api_key.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="X-API-Key faltante o inválida.")
+
+
 def create_app(service: Optional[IncidentService] = None) -> FastAPI:
     service = service or build_service()
-    app = FastAPI(title="IncidentOps API", version="0.4.0")
+    app = FastAPI(title="IncidentOps API", version="0.5.0")
+    fastapi_app = app
+    auth = [Depends(_verify_optional_api_key)]
+
+    @fastapi_app.exception_handler(Exception)
+    async def unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+        # El detalle va al log del servidor, nunca al cliente (puede traer DSN o rutas).
+        logger.error("error no controlado: %s", type(exc).__name__)
+        return JSONResponse(status_code=500, content={"detail": GENERIC_500})
 
     @app.get(
         "/health",
@@ -67,7 +91,7 @@ def create_app(service: Optional[IncidentService] = None) -> FastAPI:
             body, code = HealthResponse(status="error", database="unavailable"), 503
         return JSONResponse(status_code=code, content=body.model_dump())
 
-    @app.post("/api/v1/incidents/triage", response_model=TriageResponse)
+    @app.post("/api/v1/incidents/triage", response_model=TriageResponse, dependencies=auth)
     def triage(request: TriageRequest) -> TriageResponse:
         try:
             result = service.triage_incident(request.incident_id, request.raw_text)
@@ -75,7 +99,8 @@ def create_app(service: Optional[IncidentService] = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return TriageResponse(**asdict(result))
 
-    @app.get("/api/v1/incidents/summary", response_model=ActiveIncidentsSummaryResponse)
+    @app.get("/api/v1/incidents/summary", response_model=ActiveIncidentsSummaryResponse,
+             dependencies=auth)
     def active_summary(
         component: Optional[str] = Query(default=None),
         reference_time: Optional[datetime] = Query(default=None),
@@ -91,7 +116,8 @@ def create_app(service: Optional[IncidentService] = None) -> FastAPI:
             incidents=[ActiveIncidentItem(**asdict(item)) for item in summary.incidents],
         )
 
-    @app.post("/api/v1/incidents", response_model=IncidentCreatedResponse, status_code=201)
+    @app.post("/api/v1/incidents", response_model=IncidentCreatedResponse, status_code=201,
+              dependencies=auth)
     def create_incident(request: CreateIncidentRequest) -> IncidentCreatedResponse:
         try:
             registration = service.create_incident(
@@ -105,7 +131,8 @@ def create_app(service: Optional[IncidentService] = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return _created_response(registration)
 
-    @app.get("/api/v1/incidents/{incident_id}/sla", response_model=SLAEvaluationResponse)
+    @app.get("/api/v1/incidents/{incident_id}/sla", response_model=SLAEvaluationResponse,
+             dependencies=auth)
     def incident_sla(
         incident_id: str, reference_time: Optional[datetime] = Query(default=None)
     ) -> SLAEvaluationResponse:

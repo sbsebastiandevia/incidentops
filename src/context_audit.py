@@ -36,7 +36,7 @@ def count_tokens(text: str, encoding_name: str = "o200k_base") -> Tuple[int, str
         try:
             enc = tiktoken.get_encoding(encoding_name)
             return len(enc.encode(text)), f"tiktoken ({encoding_name})"
-        except Exception:
+        except Exception:  # noqa: S110 - sin encoding de tiktoken se usa el respaldo de abajo
             pass
 
     # Respaldo BPE local en caso de ejecutar fuera del entorno virtual de `uv`

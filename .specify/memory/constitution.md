@@ -129,6 +129,23 @@ Razón: las pruebas con dobles verifican el cableado, pero no la calidad real de
 con casos de referencia permite comparar contra el baseline y detectar regresiones sin acoplar el
 negocio a la herramienta de evaluación ni arriesgar los datos reales.
 
+### VIII. Seguridad en las fronteras y compuertas de calidad (ADR-007)
+
+- La lógica de prompts y guardrails MUST vivir en `src/adapters/outbound/agent_guardrails.py`;
+  el dominio sigue sin saber nada de modelos.
+- Todo contenido externo (reportes, incidentes recuperados de pgvector, textos devueltos por MCP)
+  MUST llegar al modelo delimitado (`<untrusted_...>`) o marcado como no confiable
+  (`untrusted_content_warning`), y las decisiones críticas MUST tener un piso determinista
+  después del modelo.
+- Mínimo privilegio por defecto: MCP puede correr en solo lectura (`INCIDENTOPS_MCP_READONLY`), la
+  API acepta `INCIDENTOPS_API_KEY`, los errores 500 no muestran detalles internos y el contenedor
+  corre sin root.
+- CI MUST pasar `ruff check src/ evals/ tests/`, `ruff check --select S src/` y `pytest` con
+  cobertura >= 80 % sobre `src/domain` y `src/application`.
+
+Razón: los agentes leen texto que escribe cualquiera; si no lo tratamos como dato, cualquiera
+puede cambiar una severidad.
+
 ## Restricciones técnicas
 
 - Python >= 3.10 gestionado con `uv`. Dependencias nuevas solo si una especificación las justifica.
@@ -170,4 +187,4 @@ negocio a la herramienta de evaluación ni arriesgar los datos reales.
 - La guía operativa (estructura y comandos) vive en `AGENTS.md`; la versión manual previa está en
   `docs/constitution.md`.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-09
+**Version**: 2.2.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-10

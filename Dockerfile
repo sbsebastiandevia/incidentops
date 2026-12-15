@@ -18,8 +18,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY data ./data
 
-RUN useradd --create-home --uid 10001 incidentops
-USER incidentops
+# Sin root (Semana 5, V4): el proceso corre como appuser y no puede escribir en /app.
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
 
 EXPOSE 8000
 CMD ["uvicorn", "src.adapters.inbound.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

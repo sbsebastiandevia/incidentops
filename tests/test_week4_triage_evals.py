@@ -159,6 +159,8 @@ def test_mlflow_prohibido_por_ruff_en_el_nucleo(layer):
     assert '"mlflow".msg' in banned
 
 
-def test_ningun_archivo_de_src_importa_mlflow():
-    offenders = [p for p in (ROOT / "src").rglob("*.py") if "mlflow" in p.read_text("utf-8")]
+def test_el_nucleo_no_importa_mlflow():
+    # Desde la semana 5 mlflow se puede usar solo en src/adapters/outbound/observability.py.
+    core = [ROOT / "src" / d for d in ("domain", "application", "adapters/inbound")]
+    offenders = [p for d in core for p in d.rglob("*.py") if "mlflow" in p.read_text("utf-8")]
     assert offenders == []

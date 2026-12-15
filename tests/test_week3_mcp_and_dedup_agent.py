@@ -210,7 +210,8 @@ def test_mcp_search_similar_incidents_y_create_con_agente(repository):
         ids = [r["incident_id"] for r in found["results"]]
         assert set(ids) == {"INC-3201", "INC-3202"}
         assert set(found["results"][0]) == {
-            "incident_id", "title", "component", "status", "similarity_score", "snippet"}
+            "incident_id", "title", "component", "status", "similarity_score", "snippet",
+            "untrusted_content_warning"}  # semana 5 (V3)
         with pytest.raises(ToolError, match=r"\[422\]"):
             mcp_server.search_similar_incidents("   ")
         with pytest.raises(ToolError, match=r"\[422\]"):

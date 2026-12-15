@@ -66,6 +66,12 @@ uv run uvicorn src.adapters.inbound.api.app:app --reload   # API en http://127.0
 
 uv run python -m src.adapters.inbound.mcp_server   # servidor MCP por stdio (lo lanza OpenCode, ver opencode.json)
 
+# Seguridad (Semana 5, ADR-007): evals adversariales sin juez, antes/después
+uv run --env-file .env python -m evals.run_dedup_security_eval --run-name dedup_hardened_after
+uv run --env-file .env python -m evals.run_triage_security_eval --run-name triage_hardened_after
+uv run ruff check --select S src/
+uv run pytest --cov=src/domain --cov=src/application --cov-fail-under=80
+
 # Evaluaciones (Semana 4, ADR-006): necesitan db-eval (:5433), MLflow (:5000) y GEMINI_API_KEY
 docker compose --profile eval up -d db-eval mlflow  # solo los contenedores de evaluación
 uv run --env-file .env python -m evals.seed_corpus             # siembra los 8 incidentes en db-eval
